@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
 import { Badge, FAQ, Header, Loading, Skeleton, SkeletonCard, PassportChip, SiteFooter, Sweep, Testimonials, useSectionReveals } from "@/design-system/components";
@@ -11,15 +11,18 @@ import type { PetType } from "@/lib/api/petProfile";
 import { useNarrow } from "@/lib/device";
 import { inrPaise } from "@/lib/format";
 import { avatarVariant, useFrom, usePet } from "@/lib/passport";
+import { lazyWithPreload, usePreloadWhenIdle } from "@/lib/lazy";
 import { isReduced } from "@/lib/reducedMotion";
-import { CheckoutDrawer } from "./CheckoutDrawer";
 import { FilterPanel, ResultCount } from "./FilterPanel";
-import { FilterSheet } from "./FilterSheet";
 import { browseLocal, PRICE_BUCKETS, SORTS, toQuery, useFilters, type Filters } from "./filters";
 import { cartStore, notifyStore, setQty as setQtyRaw, storeLine, useMarketCatalog, usePruneCart } from "./data";
 import { ProductCard } from "./ProductCard";
-import { ProductSheet } from "./ProductSheet";
 import s from "./mk.module.css";
+
+// Drawers open on a tap: they load in their own chunks once the page is idle (not on first paint).
+const CheckoutDrawer = lazyWithPreload(() => import("./CheckoutDrawer").then((m) => m.CheckoutDrawer));
+const FilterSheet = lazyWithPreload(() => import("./FilterSheet").then((m) => m.FilterSheet));
+const ProductSheet = lazyWithPreload(() => import("./ProductSheet").then((m) => m.ProductSheet));
 
 const ICONS: Record<string, string> = {
   all: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
@@ -70,6 +73,7 @@ function Bag() {
 /** Page 5 (/marketplace): products from local stores, filtered to the pet; cart split per store. */
 export default function MarketplacePage() {
   const { pet, isDemo } = usePet();
+  usePreloadWhenIdle(ProductSheet, FilterSheet, CheckoutDrawer);
   const narrow = useNarrow(700, 740);
   const cameFrom = useFrom();
   const { all, forPet, vendors, offline, loading, error, refetch } = useMarketCatalog();
@@ -155,6 +159,9 @@ export default function MarketplacePage() {
   if (!pet) return <Navigate to="/" replace />;
   const petKey = avatarVariant(pet.type, pet.breed);
   const list = view?.items || [];
+  // The grid (dozens of cards) renders as an interruptible background update, in short slices instead of one long
+  // task: the skeleton stays up for those few frames, so nothing changes visually.
+  const gridView = useDeferredValue(view);
   const facets = view?.facets || null;
   const catCount = (k: string) => facets?.category.find((c) => c.key === k)?.count ?? (k === "all" ? forPet(mode).length : forPet(mode).filter((x) => x.category === k).length);
   const brandLabel = (k: string) => facets?.brand.find((b) => b.key === k)?.label || k;
@@ -268,8 +275,8 @@ export default function MarketplacePage() {
                 </div>
               )}
               {f.pet === "cat" && <p className={s.soon}><Badge size="sm" style={{ fontSize: "0.8125rem" }}>Coming soon</Badge>More for cats coming soon.</p>}
-              {view ? (
-                <div className={`${s.grid} ${shop.isPlaceholderData ? s.gridBusy : ""}`} aria-busy={shop.isFetching || undefined}>{list.map(card)}</div>
+              {gridView ? (
+                <div className={`${s.grid} ${shop.isPlaceholderData ? s.gridBusy : ""}`} aria-busy={shop.isFetching || undefined}>{gridView.items.map(card)}</div>
               ) : shop.isError && !offline ? (
                 <p role="alert" style={{ margin: 0, padding: "1rem 0" }}>We couldn't load these products. <button type="button" onClick={() => shop.refetch()} style={{ font: "inherit", fontWeight: 600, textDecoration: "underline", background: "none", border: 0, cursor: "pointer" }}>Try again</button></p>
               ) : !error && (
@@ -285,7 +292,7 @@ export default function MarketplacePage() {
           </div>
         </section>
 
-        <section id="why-local" data-reveal="" className={s.band}>
+        <section id="why-local" data-reveal="" className={`${s.band} dz-defer`}>
           <div className={s.wrap} style={{ maxWidth: "62.5rem", paddingTop: "clamp(3.5rem,8vw,6.5rem)", paddingBottom: "clamp(3.5rem,8vw,6.5rem)", display: "flex", flexDirection: "column", gap: "clamp(1.5rem,4vw,2.25rem)" }}>
             <div data-ri="" style={{ display: "flex", flexDirection: "column", gap: "0.625rem", alignItems: "flex-start" }}>
               <Badge tone="cream">Why buy local</Badge>
@@ -310,7 +317,7 @@ export default function MarketplacePage() {
 
         {/* Meet the stores: hidden until at least one real vendor other than Doggzi Store is live. */}
         {localStores.length > 0 && (
-          <section data-reveal="" className={`${s.wrap} ${s.sec}`} style={{ paddingTop: "clamp(3.5rem,8vw,6.5rem)" }}>
+          <section data-reveal="" className={`${s.wrap} ${s.sec} dz-defer`} style={{ paddingTop: "clamp(3.5rem,8vw,6.5rem)" }}>
             <h2 data-ri="" className="dz-h2">Meet the stores</h2>
             <div data-ri="" className={s.stores}>
               {localStores.map((v) => (
@@ -325,8 +332,8 @@ export default function MarketplacePage() {
           </section>
         )}
 
-        <Testimonials tag="marketplace" heading="Happy shoppers" />
-        <FAQ set="marketplace" heading="Shopping questions" />
+        <div className="dz-defer"><Testimonials tag="marketplace" heading="Happy shoppers" /></div>
+        <div className="dz-defer"><FAQ set="marketplace" heading="Shopping questions" /></div>
       </main>
       <SiteFooter />
 
@@ -338,6 +345,7 @@ export default function MarketplacePage() {
         <span>{count ? inrPaise(cartTotal) : "Cart"}</span>
       </button>
 
+      <Suspense fallback={null}>
       {sheet && (
         <ProductSheet item={sheet} narrow={narrow} notified={notified.includes(sheet.sku)}
           onAdd={(qty, el) => addToCart(sheet, qty, el)} onNotify={() => onNotify(sheet)}
@@ -352,6 +360,7 @@ export default function MarketplacePage() {
           onPaid={() => cartStore.set([])}
           onClose={() => { setDrawer(false); (lastFocus.current as HTMLElement | null)?.focus?.({ preventScroll: true }); }} />
       )}
+      </Suspense>
     </div>
   );
 }

@@ -18,7 +18,7 @@ interface Props {
 export const ProductCard = memo(function ProductCard({ item, storeLine, inCart, notified, onOpen, onAdd, onNotify }: Props) {
   const out = !item.in_stock;
   return (
-    <article data-card="" className={s.card}>
+    <article data-card="" className={`${s.card} dz-defer-card`}>
       <button type="button" className={s.cardOpen} aria-label={`View ${item.name}`} onClick={(e) => onOpen(item, e.currentTarget)}>
         <CategoryTile category={item.category} brand={item.brand} muted={out} />
       </button>

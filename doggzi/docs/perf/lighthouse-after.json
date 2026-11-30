@@ -1,0 +1,90 @@
+{
+ "method": "Lighthouse 12 mobile (simulated throttling), cold load, 3 runs per page via the docker-compose gateway; median by performance score",
+ "pages": {
+  "/": {
+   "median": {
+    "form": "mobile",
+    "page": "/",
+    "perf": 96,
+    "a11y": 96,
+    "bp": 100,
+    "seo": 92,
+    "fcp": "1.5 s",
+    "lcp": "2.1 s",
+    "tbt": "180 ms",
+    "cls": "0",
+    "kib": 227,
+    "fails": [
+     "max-potential-fid",
+     "color-contrast",
+     "label-content-name-mismatch",
+     "uses-long-cache-ttl",
+     "unused-javascript",
+     "robots-txt"
+    ]
+   },
+   "scores": [
+    94,
+    96,
+    97
+   ]
+  },
+  "/services": {
+   "median": {
+    "form": "mobile",
+    "page": "/services",
+    "perf": 95,
+    "a11y": 100,
+    "bp": 100,
+    "seo": 92,
+    "fcp": "2.1 s",
+    "lcp": "2.7 s",
+    "tbt": "60 ms",
+    "cls": "0",
+    "kib": 224,
+    "fails": [
+     "first-contentful-paint",
+     "largest-contentful-paint",
+     "label-content-name-mismatch",
+     "uses-long-cache-ttl",
+     "unused-javascript",
+     "robots-txt"
+    ]
+   },
+   "scores": [
+    95,
+    95,
+    96
+   ]
+  },
+  "/marketplace": {
+   "median": {
+    "form": "mobile",
+    "page": "/marketplace",
+    "perf": 94,
+    "a11y": 100,
+    "bp": 100,
+    "seo": 92,
+    "fcp": "1.9 s",
+    "lcp": "2.7 s",
+    "tbt": "120 ms",
+    "cls": "0",
+    "kib": 230,
+    "fails": [
+     "first-contentful-paint",
+     "largest-contentful-paint",
+     "label-content-name-mismatch",
+     "uses-long-cache-ttl",
+     "unused-javascript",
+     "dom-size",
+     "robots-txt"
+    ]
+   },
+   "scores": [
+    92,
+    94,
+    94
+   ]
+  }
+ }
+}

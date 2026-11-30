@@ -8,7 +8,6 @@ import { pageView } from "@/lib/consent";
 import { heartbeat } from "@/lib/heartbeat";
 import { tweaksEnabled } from "@/lib/tweaks";
 import { PassportPage } from "@/features/passport/PassportPage";
-import { Tweaks } from "./Tweaks";
 
 const ChoosePage = lazy(() => import("@/features/choose/ChoosePage"));
 const ExplorePage = lazy(() => import("@/features/explore/ExplorePage"));
@@ -18,6 +17,7 @@ const MarketplacePage = lazy(() => import("@/features/marketplace/MarketplacePag
 const NotFound = lazy(() => import("./NotFound"));
 const OrderPage = lazy(() => import("@/features/marketplace/OrderPage"));
 const AppRedirect = lazy(() => import("./AppRedirect"));
+const Tweaks = lazy(() => import("./Tweaks").then((m) => ({ default: m.Tweaks })));
 const PrivacyPage = lazy(() => import("@/features/legal/PrivacyPage"));
 const ConsentBanner = lazy(() => import("@/design-system/components/ConsentBanner"));
 
@@ -85,7 +85,7 @@ export function App() {
         </LazyMotion>
       </Suspense>
       <Consent />
-      {tweaksEnabled() && <Tweaks />}
+      {tweaksEnabled() && <Suspense fallback={null}><Tweaks /></Suspense>}
     </ToastProvider>
   );
 }

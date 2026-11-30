@@ -4,6 +4,8 @@ import { isReduced, useReduced } from "../lib/reducedMotion";
 import { css } from "../motion";
 import { SCENE_ID, SCENE_MS, SCENE_VB, SCENES } from "./sceneLib";
 
+const NEAR = 400; // px: start drawing a scene this far before it scrolls into view
+
 interface Props {
   scene?: string;
   /** Package story: scenes played one after another (bath → dry → trim → style). */
@@ -16,8 +18,8 @@ interface Props {
 }
 
 /**
- * One component for every service illustration. Loops for ~2.6s, plays only while on screen,
- * and is static with reduced motion. With `sequence`, steps advance every 2.6s and `onStep` fires in sync.
+ * One component for every service illustration. Loops for ~2.6s, is drawn when it comes near the screen,
+ * plays only while on screen, and is static with reduced motion. With `sequence`, steps advance every 2.6s and `onStep` fires in sync.
  */
 export const ServiceScene = memo(function ServiceScene({ scene = "bath", sequence, pet, petName, label, onStep, className }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -66,14 +68,23 @@ export const ServiceScene = memo(function ServiceScene({ scene = "bath", sequenc
       if ((!seq || !run) && seqT) { clearInterval(seqT); seqT = null; }
     };
 
-    draw();
+    // Build the SVG and its animations only when the scene is on screen or about to be (a page can hold a dozen
+    // scenes; the ones far below the fold cost nothing until scrolled near). The box keeps its size meanwhile.
+    let drawn = false;
+    const ensure = () => { if (!drawn) { drawn = true; draw(); } };
+    const r = el.getBoundingClientRect();
+    if (r.top < window.innerHeight + NEAR && r.bottom > -NEAR) ensure();
+    const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) { ensure(); near.disconnect(); } }, { rootMargin: `${NEAR}px 0px` });
+    if (!drawn) near.observe(el);
     const io = new IntersectionObserver(([e]) => {
       if (visible === e.isIntersecting) return;
       visible = e.isIntersecting;
+      if (visible) ensure();
       sync();
     }, { threshold: 0.15 });
     io.observe(el);
     return () => {
+      near.disconnect();
       io.disconnect();
       stop();
       if (seqT) clearInterval(seqT);

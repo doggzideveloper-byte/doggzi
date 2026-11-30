@@ -44,6 +44,9 @@ const PAGES = [
         document.querySelectorAll('[aria-label="Preview tweaks"], button').forEach((el) => { if (el.textContent === 'Tweaks') el.style.visibility = 'hidden'; });
         document.querySelectorAll('img').forEach((i) => { i.loading = 'eager'; });
       });
+      // Full-page captures don't paint content-visibility:auto blocks far from the viewport (real visitors get them
+      // painted as they scroll near), so deferred blocks are forced visible for the capture only.
+      await p.addStyleTag({ content: '.dz-defer, .dz-defer-card { content-visibility: visible !important; }' });
       await p.waitForLoadState('networkidle');
       await p.waitForTimeout(700);
       await p.screenshot({ path: path.join(out, `${name}@${width}.png`), fullPage: true });

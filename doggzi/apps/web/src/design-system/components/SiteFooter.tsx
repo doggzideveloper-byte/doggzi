@@ -60,7 +60,7 @@ export function SiteFooter() {
       <div ref={peek} className={s.peek}>
         <PetsTrio onReady={setParts} />
       </div>
-      <div className={s.body}>
+      <div className={`${s.body} dz-defer`}>
         <div aria-hidden="true" className={s.scallop} />
         <div className={s.ink}>
           <div className={s.grid}>

@@ -25,3 +25,9 @@ html[data-reduced-motion="true"] *, html[data-reduced-motion="true"] *::before, 
   animation-duration: 150ms !important;
   transition-duration: 150ms !important;
 }
+
+/* Below-the-fold rendering: the browser skips layout and paint of these until they come near the viewport.
+   The reserved height is only a first guess ("auto" remembers the real size once rendered); nothing visible shifts
+   because the content renders before it reaches the screen. Use only on blocks whose children stay inside them. */
+.dz-defer { content-visibility: auto; contain-intrinsic-block-size: auto 40rem; }
+.dz-defer-card { content-visibility: auto; contain-intrinsic-block-size: auto 19rem; }

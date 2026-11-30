@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Navigate } from "react-router-dom";
 import { Badge, ButtonA, FAQ, Header, Loading, SkeletonCard, PassportChip, SiteFooter, Sweep, Testimonials, useSectionReveals } from "@/design-system/components";
 import { css, ms } from "@/design-system/motion";
@@ -8,12 +8,15 @@ import { track } from "@/lib/analytics";
 import { useNarrow } from "@/lib/device";
 import { inrPaise, possessive } from "@/lib/format";
 import { avatarVariant, useFrom, usePet } from "@/lib/passport";
+import { lazyWithPreload, usePreloadWhenIdle } from "@/lib/lazy";
 import { isReduced, useReduced } from "@/lib/reducedMotion";
 import { createStore } from "@/lib/store";
-import { BookingDrawer } from "./BookingDrawer";
 import { useCatalog, type Item } from "./data";
 import { ServiceScene } from "./ServiceScene";
 import s from "./sv.module.css";
+
+// The booking drawer opens on a tap: it loads in its own chunk once the page is idle (not on first paint).
+const BookingDrawer = lazyWithPreload(() => import("./BookingDrawer").then((m) => m.BookingDrawer));
 
 const cartStore = createStore<string[]>("dz.cart", []);
 const EXTRAS: Record<string, { title: string; sub: string }> = {
@@ -60,6 +63,7 @@ function PackageCard({ item, pet, petName, inCart, onAdd }: { item: Item; pet: R
 /** Page 4 (/services): Urban Company-style booking, personalised to the pet's type. Every visual is an inline line-art scene. */
 export default function ServicesPage() {
   const { pet, isDemo } = usePet();
+  usePreloadWhenIdle(BookingDrawer);
   const narrow = useNarrow(700, 740);
   const cameFrom = useFrom();
   const root = useRef<HTMLDivElement>(null);
@@ -199,7 +203,7 @@ export default function ServicesPage() {
         )}
 
         {extras.length > 0 && (
-          <section id="training" data-reveal="" className={`${s.wrap} ${s.sec}`}>
+          <section id="training" data-reveal="" className={`${s.wrap} ${s.sec} dz-defer`}>
             <div data-ri="" className={s.head}>
               <Badge>Training &amp; boarding</Badge>
               <h2 className="dz-h2">Good habits, cosy nights</h2>
@@ -228,7 +232,7 @@ export default function ServicesPage() {
           </section>
         )}
 
-        <section id="how-booking-works" data-reveal="" className={s.band}>
+        <section id="how-booking-works" data-reveal="" className={`${s.band} dz-defer`}>
           <div className={`${s.wrap} ${s.sec}`} style={{ gap: "clamp(1.75rem,4vw,3rem)" }}>
             <div data-ri="" className={s.head}>
               <Badge tone="cream">How a booking works</Badge>
@@ -246,8 +250,8 @@ export default function ServicesPage() {
           </div>
         </section>
 
-        <Testimonials tag="services" heading="Spa-fresh tails" />
-        <FAQ set="services" heading="Service questions" />
+        <div className="dz-defer"><Testimonials tag="services" heading="Spa-fresh tails" /></div>
+        <div className="dz-defer"><FAQ set="services" heading="Service questions" /></div>
       </main>
       <SiteFooter />
 
@@ -260,10 +264,10 @@ export default function ServicesPage() {
       </button>
 
       {drawer && (
-        <BookingDrawer narrow={narrow} items={cartItems} pet={pet} isDemo={isDemo} offline={offline}
+        <Suspense fallback={null}><BookingDrawer narrow={narrow} items={cartItems} pet={pet} isDemo={isDemo} offline={offline}
           onRemove={(slug) => cartStore.set((c) => c.filter((x) => x !== slug))}
           onBooked={() => cartStore.set([])}
-          onClose={closeCart} />
+          onClose={closeCart} /></Suspense>
       )}
     </div>
   );
