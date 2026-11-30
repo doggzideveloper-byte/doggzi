@@ -5,6 +5,7 @@ import { useNarrow } from "@/lib/device";
 import { isReduced } from "@/lib/reducedMotion";
 import { css, keyframes } from "../motion";
 import { PetsTrio, type TrioParts } from "./PetsTrio";
+import { openSettings } from "@/lib/consent";
 import s from "./SiteFooter.module.css";
 
 const COLS: { key: string; title: string; links: [string, string][] }[] = [
@@ -106,10 +107,11 @@ export function SiteFooter() {
               <div className={s.legal}>
                 <span>© {new Date().getFullYear()} {SITE.company}</span>
                 <span>{SITE.city}</span>
-                {/* TODO: legal pages */}
-                <a className={s.link} href="#">Privacy</a>
+                <Link className={s.link} to="/privacy">Privacy</Link>
+                {/* TODO: Terms and Refunds pages */}
                 <a className={s.link} href="#">Terms</a>
                 <a className={s.link} href="#">Refunds</a>
+                <button type="button" className={`${s.link} ${s.linkBtn}`} onClick={openSettings}>Cookie settings</button>
                 {SITE.fssai && <span>FSSAI Lic. No. {SITE.fssai}</span>}
               </div>
               <div className={s.social}>

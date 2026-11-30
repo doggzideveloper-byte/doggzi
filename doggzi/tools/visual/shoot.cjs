@@ -1,6 +1,6 @@
 // Visual-diff capture for apps/web. Usage:
 //   NODE_PATH=$(npm root -g) node shoot.cjs <baseUrl> <outDir> [widths=375,390,768,1440,1920]
-// Deterministic: reduced motion forced, fixed demo passport, desktop device, fonts awaited, scroll pass for reveals.
+// Deterministic: reduced motion forced, fixed demo passport, cookie choice saved, desktop device, fonts awaited, scroll pass for reveals.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -26,7 +26,13 @@ const PAGES = [
       await ctx.addInitScript(`
         localStorage.setItem('dz.tweaks', JSON.stringify({ forceReducedMotion: true, device: 'Desktop' }));
         ${withPet ? `localStorage.setItem('dz.passport', JSON.stringify({ name: 'Bruno', type: 'dog', breed: 'Labrador Retriever', created_at: '' }));` : ''}
+        // A saved cookie choice (all optional categories off) so the consent banner stays out of the baselines.
+        localStorage.setItem('dz_consent', JSON.stringify({ v: 1, analytics: false, marketing: false, ts: Date.now() }));
         Math.random = () => 0.42;
+        // Full-page capture makes Chrome fire a transient resize with innerWidth = 1 before restoring the width.
+        // Width-driven layouts (useNarrow's hysteresis, header measurements) would react to it mid-capture and
+        // flake (768 footer turning into the phone accordion, 1920 header offset), so the capture ignores it.
+        addEventListener('resize', (e) => { if (innerWidth < 50) e.stopImmediatePropagation(); }, true);
       `);
       const p = await ctx.newPage();
       await p.route(/i\.ytimg\.com|youtube/, (r) => r.abort());

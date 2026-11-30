@@ -6,6 +6,15 @@
     <meta name="theme-color" content="#F2E7CB" />
     <meta name="description" content="Doggzi: fresh food, doorstep services and local stores for dogs and cats across Delhi NCR. Not just food. Their food." />
     <title>Doggzi · Not just food. Their food.</title>
+    <!-- Google Consent Mode v2: everything non-essential is denied until the visitor chooses (src/lib/consent.ts).
+         Nothing is loaded from Google here; GA4 / Ads / Meta scripts load only after consent. -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() { dataLayer.push(arguments); }
+      gtag("consent", "default", { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied",
+        functionality_storage: "granted", security_storage: "granted", wait_for_update: 500 });
+      gtag("set", "ads_data_redaction", true);
+    </script>
     <link rel="icon" type="image/svg+xml" href="/brand/logo/doggzi-mark.svg" />
     <!-- Self-hosted fonts (packages/ui/src/fonts.css); the hero's faces are preloaded so first paint uses them. -->
     <link rel="preload" href="/brand/fonts/google/atma-700-latin.woff2" as="font" type="font/woff2" crossorigin />

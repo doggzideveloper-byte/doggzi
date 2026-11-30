@@ -24,6 +24,7 @@
 .narrow .list { padding: 0 0 1.25rem; }
 .link { font-size: 0.9375rem; color: rgba(242, 231, 203, .85); text-decoration: none; }
 .link:hover { color: var(--dz-pink); text-decoration: underline; }
+.linkBtn { padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
 .wa { align-self: flex-start; display: flex; align-items: center; gap: 0.5rem; height: 2.75rem; padding: 0 1.125rem; font-weight: 600; font-size: 0.9375rem; color: var(--dz-ink); text-decoration: none; background: var(--dz-green); border: 2.5px solid var(--dz-cream); border-radius: var(--r-pill); box-shadow: 3px 3px 0 var(--dz-cream); transition: transform var(--dur-fast) var(--ease-bouncy), box-shadow var(--dur-fast); }
 .wa:hover { transform: translateY(-2px); box-shadow: 5px 5px 0 var(--dz-cream); color: var(--dz-ink); }
 .wa:active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--dz-cream); }

@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, LazyMotion, m } from "motion/react";
 import { PetSprite, ToastProvider } from "@/design-system/components";
 import { page } from "@/design-system/motion";
 import { useReduced } from "@/lib/reducedMotion";
+import { pageView } from "@/lib/consent";
 import { heartbeat } from "@/lib/heartbeat";
 import { tweaksEnabled } from "@/lib/tweaks";
 import { PassportPage } from "@/features/passport/PassportPage";
@@ -17,6 +18,20 @@ const MarketplacePage = lazy(() => import("@/features/marketplace/MarketplacePag
 const NotFound = lazy(() => import("./NotFound"));
 const OrderPage = lazy(() => import("@/features/marketplace/OrderPage"));
 const AppRedirect = lazy(() => import("./AppRedirect"));
+const PrivacyPage = lazy(() => import("@/features/legal/PrivacyPage"));
+const ConsentBanner = lazy(() => import("@/design-system/components/ConsentBanner"));
+
+/** The cookie banner loads after the page has painted (its own small chunk), so it never delays first paint. */
+function Consent() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const go = () => setReady(true);
+    const idle = (cb: () => void) => ("requestIdleCallback" in window ? window.requestIdleCallback(cb, { timeout: 2000 }) : globalThis.setTimeout(cb, 300));
+    if (document.readyState === "complete") idle(go);
+    else window.addEventListener("load", () => idle(go), { once: true });
+  }, []);
+  return ready ? <Suspense fallback={null}><ConsentBanner /></Suspense> : null;
+}
 
 /** Animation features load in their own chunk (keeps ~100 KB gzip of motion out of the first paint). */
 const motionFeatures = () => import("./motionFeatures").then((x) => x.default);
@@ -33,7 +48,7 @@ function Page({ children }: { children: React.ReactNode }) {
 
 function ScrollManager() {
   const { pathname, hash } = useLocation();
-  useEffect(() => heartbeat(pathname), [pathname]);
+  useEffect(() => { heartbeat(pathname); pageView(pathname); }, [pathname]);
   useEffect(() => {
     if (hash) {
       const t = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth" }), 400);
@@ -63,11 +78,13 @@ export function App() {
             <Route path="/marketplace" element={<Page><MarketplacePage /></Page>} />
             <Route path="/app" element={<AppRedirect />} />
             <Route path="/orders/:id" element={<Page><OrderPage /></Page>} />
+            <Route path="/privacy" element={<Page><PrivacyPage /></Page>} />
             <Route path="*" element={<Page><NotFound /></Page>} />
           </Routes>
         </AnimatePresence>
         </LazyMotion>
       </Suspense>
+      <Consent />
       {tweaksEnabled() && <Tweaks />}
     </ToastProvider>
   );
