@@ -51,6 +51,13 @@ class FakeUp:
         self.vendor = {"id": str(uuid.uuid4()), "name": "Paws Corner", "slug": "paws-corner", "stage": "docs", "paused": False, "area": "Sector 49", "phone": "+919000000005",
                        "is_doggzi": False, "commission_pct": 10.0, "pincodes": ["122011"], "hours_text": None, "holiday_mode": False, "kyc_status": "pending", "razorpay_linked": False,
                        "owner_user_id": None, "accept_rate": 90, "avg_pack_minutes": 11, "cancellations_month": 0, "listings": 3, "created_at": "2026-11-01T00:00:00+00:00"}
+        self.coupon = {"id": str(uuid.uuid4()), "code": "WELCOME50", "type": "flat", "value": 5000, "max_discount_paise": None, "min_order_paise": 0, "scope": "all",
+                       "first_order_only": False, "total_limit": None, "per_user_limit": 1, "valid_from": "2026-11-01T00:00:00+00:00", "valid_to": "2026-12-31T00:00:00+00:00",
+                       "active": True, "created_at": "2026-11-01T00:00:00+00:00", "updated_at": "2026-11-01T00:00:00+00:00", "redeemed_count": 0, "redeemed_total_paise": 0}
+        self.bundle = {"id": str(uuid.uuid4()), "name": "Christmas Bundle", "price_paise": 55900, "value_paise": 65000, "end_at": "2026-12-31T00:00:00+00:00",
+                       "items": [{"id": str(uuid.uuid4()), "vertical": "fresh_food", "label": "2 x Fresh Food", "qty": 2, "value_paise": 20000}]}
+        self.bundle_order = {"id": str(uuid.uuid4()), "bundle_id": self.bundle["id"], "status": "paid", "total_paise": 55900, "discount_paise": 0, "coupon_code": None,
+                             "created_at": "2026-11-23T08:00:00+00:00", "sub_orders": [{"id": str(uuid.uuid4()), "vertical": "fresh_food", "status": "pending_dispatch", "note": None}]}
 
     def _answer(self, method, svc, path, body):
         if (svc, path) == ("booking", "/bookings") and method == "GET":
@@ -106,6 +113,30 @@ class FakeUp:
             return {"payments": [], "refunds": [], "route": [], "recon": []}
         if (svc, path) == ("booking", "/payouts"):
             return {"owed": [], "payouts": [], "collected": []}
+        if (svc, path) == ("market", "/approvals"):
+            return {"photos": [], "requests": [], "listing_images": [{"id": str(uuid.uuid4()), "listing_id": str(uuid.uuid4()), "sku": "DZ-MKT-001", "product": "Chew", "vendor": "Doggzi Store", "url": "/media/x/y", "source": "upload", "at": "2026-11-23T08:00:00+00:00"}]}
+        if svc == "market" and path.startswith("/listing-images/"):
+            return {"id": path.split("/")[2], "sku": "DZ-MKT-001", "status": "approved" if body.get("approve") else "rejected"}
+        if (svc, path) == ("market", "/catalog/import-barcode"):
+            return {"name": "Chew", "status": "imported", "listings": 1}
+        if (svc, path) == ("market", "/catalog/missing-images"):
+            return {"count": 1, "listings": [{"sku": "DZ-MKT-002", "product": "Rope Toy", "vendor": "Doggzi Store", "barcode": None}]}
+        if (svc, path) == ("coupons", "/coupons") and method == "GET":
+            return [self.coupon]
+        if (svc, path) == ("coupons", "/coupons") and method == "POST":
+            return {**self.coupon, **body}
+        if svc == "coupons" and path.startswith("/coupons/"):
+            return {**self.coupon, **body}
+        if (svc, path) == ("bundles", "/bundles") and method == "GET":
+            return [self.bundle]
+        if (svc, path) == ("bundles", "/bundles") and method == "POST":
+            return {**self.bundle, **body}
+        if svc == "bundles" and path.startswith("/bundles/"):
+            return {**self.bundle, **body}
+        if (svc, path) == ("bundles", "/orders"):
+            return [self.bundle_order]
+        if svc == "bundles" and path.startswith("/sub-orders/"):
+            return {**self.bundle_order, "sub_orders": [{**self.bundle_order["sub_orders"][0], **body}]}
         raise AssertionError(f"unexpected upstream call {method} {svc} {path}")
 
     def call(self, method, svc, path, params=None, json=None):

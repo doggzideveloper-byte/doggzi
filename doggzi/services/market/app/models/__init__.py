@@ -88,6 +88,7 @@ class Product(TimestampMixin, Base):
     # Admin panel: blocked products never show on the site; brand_confirmed clears a 'brand_mismatch' flag.
     is_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     brand_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    barcode: Mapped[str | None] = mapped_column(String(14), index=True)  # EAN/UPC, for Open Pet Food Facts image import
 
 
 class Listing(TimestampMixin, Base):
@@ -104,7 +105,25 @@ class Listing(TimestampMixin, Base):
     photo_meta: Mapped[dict | None] = mapped_column(Json)  # pending upload {name, size, at}
     vendor: Mapped[Vendor] = relationship(lazy="joined")
     product: Mapped[Product] = relationship(lazy="joined")
+    images: Mapped[list["ListingImage"]] = relationship(lazy="selectin", order_by="ListingImage.sort_order", cascade="all, delete-orphan")
     __table_args__ = (Index("uq_listings_vendor_sku", "vendor_id", "sku", unique=True),)
+
+
+class ListingImage(TimestampMixin, Base):
+    """A real, served-from-our-domain product photo. Separate from Listing.photo_url (the older,
+    metadata-only single-photo placeholder, kept for backwards compatibility but no longer written to)."""
+
+    __tablename__ = "listing_images"
+    listing_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("listings.id"), nullable=False, index=True)
+    url: Mapped[str] = mapped_column(String(300), nullable=False)  # base path; frontend appends -{320,640,1200}.webp
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    source: Mapped[str] = mapped_column(String(20), nullable=False)  # upload|url_import|open_pet_food_facts
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="pending")  # pending|approved|rejected
+    licence: Mapped[str | None] = mapped_column(String(80))
+    attribution: Mapped[str | None] = mapped_column(String(200))
+    listing: Mapped["Listing"] = relationship(lazy="joined", overlaps="images")
+    __table_args__ = (CheckConstraint("source in ('upload','url_import','open_pet_food_facts')", name="ck_listing_images_source"),
+                      CheckConstraint("status in ('pending','approved','rejected')", name="ck_listing_images_status"))
 
 
 class Cart(TimestampMixin, Base):
@@ -139,6 +158,8 @@ class Order(TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True, nullable=False)
     address_json: Mapped[dict] = mapped_column(Json, nullable=False)
     total_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    discount_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    coupon_code: Mapped[str | None] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending_payment")  # pending_payment|paid|cancelled|expired
     payment_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="mock")
     razorpay_order_id: Mapped[str | None] = mapped_column(String(64))

@@ -10,8 +10,8 @@ import s from "./SiteFooter.module.css";
 
 const COLS: { key: string; title: string; links: [string, string][] }[] = [
   { key: "explore", title: "Explore", links: [["Fresh Food", "/fresh-food"], ["Services", "/services"], ["Marketplace", "/marketplace"], ["How it works", "/explore#how-it-works"], ["FAQ", "/explore#faq"]] },
-  // TODO: About, Careers, Partner with us and Contact pages don't exist yet.
-  { key: "company", title: "Company", links: [["About", "#"], ["Careers", "#"], ["Partner with us", "#"], ["Contact", "#"]] },
+  // TODO: About and Careers pages don't exist yet.
+  { key: "company", title: "Company", links: [["About", "#"], ["Careers", "#"], ["Partner with us", "/contact#partner"], ["Contact", "/contact"]] },
   { key: "help", title: "Get help", links: [] },
 ];
 
@@ -108,9 +108,8 @@ export function SiteFooter() {
                 <span>© {new Date().getFullYear()} {SITE.company}</span>
                 <span>{SITE.city}</span>
                 <Link className={s.link} to="/privacy">Privacy</Link>
-                {/* TODO: Terms and Refunds pages */}
-                <a className={s.link} href="#">Terms</a>
-                <a className={s.link} href="#">Refunds</a>
+                <Link className={s.link} to="/terms">Terms</Link>
+                <Link className={s.link} to="/refunds">Refunds</Link>
                 <button type="button" className={`${s.link} ${s.linkBtn}`} onClick={openSettings}>Cookie settings</button>
                 {SITE.fssai && <span>FSSAI Lic. No. {SITE.fssai}</span>}
               </div>

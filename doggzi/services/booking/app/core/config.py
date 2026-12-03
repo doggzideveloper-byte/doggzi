@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     code_secret: str = ""  # HMAC key for start/end codes (falls back to AUTH_JWT_SECRET)
     ops_whatsapp: str = ""  # OPS help line for "Need help" (digits, with country code)
     seed_demo: bool = False
+    coupons_url: str = "http://coupons:8000"  # internal_token (above) doubles as the X-Internal-Token sent here
 
     @property
     def pincodes(self) -> set[str]:

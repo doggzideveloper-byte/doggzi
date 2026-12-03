@@ -25,6 +25,7 @@
   --dz-kibble: #CBC4B6;      /* the dull "kibble" side of comparisons */
   --screen-bg: #FFFFFF;      /* behind app screenshots */
   --dz-alert: #D93A2B;       /* problem / overdue (console status chips, errors) */
+  --dz-white: #FFFFFF;       /* pure white base fill for the Service Action line-art illustrations */
 
   /* Section colours */
   --section-food: var(--dz-orange);

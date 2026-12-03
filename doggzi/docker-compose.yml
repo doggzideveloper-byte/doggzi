@@ -89,7 +89,48 @@ services:
       INTERNAL_TOKEN: ${INTERNAL_TOKEN}
       AUTH_URL: http://auth:8000
       NOTIFICATION_URL: http://notification:8000
+      COUPONS_URL: http://coupons:8000
       CODE_SECRET: ${CODE_SECRET:-}
+      OPS_WHATSAPP: ${OPS_WHATSAPP:-}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      MEDIA_DIR: /srv/media
+    volumes:
+      - market_media:/srv/media
+    depends_on: { postgres: { condition: service_healthy } }
+
+  coupons:
+    restart: unless-stopped
+    build: ./services/coupons
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-doggzi}:${POSTGRES_PASSWORD}@postgres:5432/coupons"
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      SEED_DEMO: ${SEED_DEMO:-false}
+    depends_on: { postgres: { condition: service_healthy } }
+
+  geo:
+    restart: unless-stopped
+    build: ./services/geo
+    environment:
+      REDIS_URL: redis://redis:6379/6
+      GEO_PROVIDER: ${GEO_PROVIDER:-nominatim}
+      GOOGLE_MAPS_KEY: ${GOOGLE_MAPS_KEY:-}
+      # SERVICEABLE_PINCODES / MUMBAI_PINCODES: deliberately not set here. Leaving them unset lets
+      # services/geo/app/core/config.py's built-in Delhi NCR default apply (same pattern as
+      # services/booking, which also has no SERVICEABLE_PINCODES line in this file) — setting
+      # them to an empty string here would override that default with "nothing is serviceable".
+
+  bundles:
+    restart: unless-stopped
+    build: ./services/bundles
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-doggzi}:${POSTGRES_PASSWORD}@postgres:5432/bundles"
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      COUPONS_URL: http://coupons:8000
+      BOOKING_URL: http://booking:8000
+      MARKET_URL: http://market:8000
+      NOTIFICATION_URL: http://notification:8000
       OPS_WHATSAPP: ${OPS_WHATSAPP:-}
       SEED_DEMO: ${SEED_DEMO:-false}
     depends_on: { postgres: { condition: service_healthy } }
@@ -108,6 +149,8 @@ services:
       MARKET_URL: http://market:8000
       PET_PROFILE_URL: http://pet-profile:8000
       NOTIFICATION_URL: http://notification:8000
+      COUPONS_URL: http://coupons:8000
+      BUNDLES_URL: http://bundles:8000
       EXPORTS_PER_HOUR: ${EXPORTS_PER_HOUR:-20}
       CONSOLE_URL: ${CONSOLE_URL:-}
       SEED_DEMO: ${SEED_DEMO:-false}
@@ -140,12 +183,17 @@ services:
       AUTH_UPSTREAM: auth:8000
       MARKET_UPSTREAM: market:8000
       ADMIN_UPSTREAM: admin:8000
+      COUPONS_UPSTREAM: coupons:8000
+      GEO_UPSTREAM: geo:8000
+      BUNDLES_UPSTREAM: bundles:8000
       WEB_UPSTREAM: web:80
       CONSOLE_UPSTREAM: console:80
       DNS_RESOLVER: 127.0.0.11
     volumes:
       - ./infra/nginx/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
-    depends_on: [web, console, pet-profile, booking, auth, market, admin]
+      - market_media:/usr/share/nginx/media:ro
+    depends_on: [web, console, pet-profile, booking, auth, market, admin, coupons, geo, bundles]
 
 volumes:
   pgdata:
+  market_media:

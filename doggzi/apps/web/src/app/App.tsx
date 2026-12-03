@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, LazyMotion, m } from "motion/react";
 import { PetSprite, ToastProvider } from "@/design-system/components";
 import { page } from "@/design-system/motion";
@@ -7,9 +7,8 @@ import { useReduced } from "@/lib/reducedMotion";
 import { pageView } from "@/lib/consent";
 import { heartbeat } from "@/lib/heartbeat";
 import { tweaksEnabled } from "@/lib/tweaks";
-import { PassportPage } from "@/features/passport/PassportPage";
+import LandingPage from "@/features/landing/LandingPage";
 
-const ChoosePage = lazy(() => import("@/features/choose/ChoosePage"));
 const ExplorePage = lazy(() => import("@/features/explore/ExplorePage"));
 const FreshFoodPage = lazy(() => import("@/features/fresh-food/FreshFoodPage"));
 const ServicesPage = lazy(() => import("@/features/services/ServicesPage"));
@@ -19,6 +18,9 @@ const OrderPage = lazy(() => import("@/features/marketplace/OrderPage"));
 const AppRedirect = lazy(() => import("./AppRedirect"));
 const Tweaks = lazy(() => import("./Tweaks").then((m) => ({ default: m.Tweaks })));
 const PrivacyPage = lazy(() => import("@/features/legal/PrivacyPage"));
+const TermsPage = lazy(() => import("@/features/legal/TermsPage"));
+const RefundsPage = lazy(() => import("@/features/legal/RefundsPage"));
+const ContactPage = lazy(() => import("@/features/contact/ContactPage"));
 const ConsentBanner = lazy(() => import("@/design-system/components/ConsentBanner"));
 
 /** The cookie banner loads after the page has painted (its own small chunk), so it never delays first paint. */
@@ -70,8 +72,8 @@ export function App() {
         <LazyMotion features={motionFeatures} strict>
         <AnimatePresence mode="wait" initial={false}>
           <Routes location={loc} key={loc.pathname}>
-            <Route path="/" element={<Page><PassportPage /></Page>} />
-            <Route path="/choose" element={<Page><ChoosePage /></Page>} />
+            <Route path="/" element={<Page><LandingPage /></Page>} />
+            <Route path="/choose" element={<Navigate to="/" replace />} />
             <Route path="/explore" element={<Page><ExplorePage /></Page>} />
             <Route path="/fresh-food" element={<Page><FreshFoodPage /></Page>} />
             <Route path="/services" element={<Page><ServicesPage /></Page>} />
@@ -79,6 +81,9 @@ export function App() {
             <Route path="/app" element={<AppRedirect />} />
             <Route path="/orders/:id" element={<Page><OrderPage /></Page>} />
             <Route path="/privacy" element={<Page><PrivacyPage /></Page>} />
+            <Route path="/terms" element={<Page><TermsPage /></Page>} />
+            <Route path="/refunds" element={<Page><RefundsPage /></Page>} />
+            <Route path="/contact" element={<Page><ContactPage /></Page>} />
             <Route path="*" element={<Page><NotFound /></Page>} />
           </Routes>
         </AnimatePresence>

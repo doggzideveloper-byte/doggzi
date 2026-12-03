@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from ...core import notify
+from ...core import coupons, notify
 from ...core.config import get_settings
 from ...core.security import AuthUser, get_user
 from ...core.time import utcnow
@@ -49,8 +49,16 @@ def create_order(body: OrderIn, user: AuthUser = Depends(get_user), db: Session 
     fees = {vid: next(x.vendor.delivery_fee_paise for x in listings.values() if x.vendor_id == vid) for vid in by_vendor}
     total = sum(by_vendor.values()) + sum(fees.values())  # never trust client_total_paise
 
-    order = Order(user_id=user.id, address_json=body.address.model_dump(), total_paise=total, status="pending_payment", payment_mode=s.payments_mode, lines_json=lines,
-                  customer_phone=user.phone or None, pet_snapshot=body.pet.model_dump() if body.pet else None)
+    discount = 0
+    order_id = uuid.uuid4()
+    coupon_code = None
+    if body.coupon_code:
+        coupon_code = body.coupon_code.strip().upper()
+        discount = coupons.redeem(coupon_code, total, user.id, f"market:{order_id}")
+        total -= discount
+
+    order = Order(id=order_id, user_id=user.id, address_json=body.address.model_dump(), total_paise=total, discount_paise=discount, coupon_code=coupon_code,
+                  status="pending_payment", payment_mode=s.payments_mode, lines_json=lines, customer_phone=user.phone or None, pet_snapshot=body.pet.model_dump() if body.pet else None)
     db.add(order)
     db.flush()
     exp = utcnow() + timedelta(minutes=s.reservation_minutes)

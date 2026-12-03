@@ -22,6 +22,15 @@ class VendorOut(BaseModel):
     is_doggzi: bool
 
 
+class ListingImageOut(BaseModel):
+    id: uuid.UUID
+    url: str
+    sort_order: int
+    source: Literal["upload", "url_import", "open_pet_food_facts"]
+    licence: str | None
+    attribution: str | None
+
+
 class ListingOut(BaseModel):
     id: uuid.UUID
     sku: str
@@ -37,6 +46,7 @@ class ListingOut(BaseModel):
     in_stock: bool
     available_qty: int
     photo_url: str | None
+    images: list[ListingImageOut] = []
     popularity_rank: int
     vendor: VendorOut
 
@@ -97,6 +107,8 @@ class AddressIn(BaseModel):
     landmark: str | None = Field(default=None, max_length=120)
     city: str = Field(min_length=1, max_length=60)
     pincode: str
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
 
     @field_validator("pincode")
     @classmethod
@@ -123,6 +135,7 @@ class OrderIn(BaseModel):
     address: AddressIn
     pet: PetIn | None = None
     lines: list[OrderLineIn] = Field(min_length=1, max_length=50)
+    coupon_code: str | None = Field(default=None, max_length=32)
     client_total_paise: int | None = None  # ignored for pricing
 
 
@@ -154,6 +167,8 @@ class OrderOut(BaseModel):
     id: uuid.UUID
     status: Literal["pending_payment", "paid", "cancelled", "expired"]
     total_paise: int
+    discount_paise: int
+    coupon_code: str | None
     address: dict
     created_at: datetime
     sub_orders: list[SubOrderOut]

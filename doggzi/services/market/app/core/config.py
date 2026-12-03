@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     code_secret: str = ""  # HMAC key for optional delivery codes (falls back to AUTH_JWT_SECRET)
     ops_whatsapp: str = ""
     seed_demo: bool = False
+    media_dir: str = "./media"  # processed listing photos (WebP 320/640/1200); served by the gateway from a shared volume
+    coupons_url: str = "http://coupons:8000"  # internal_token (above) doubles as the X-Internal-Token sent here
 
 
 @lru_cache

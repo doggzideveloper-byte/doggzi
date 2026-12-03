@@ -6,12 +6,18 @@ export const SITE = {
   company: "Doggzi Private Limited",
   city: "Gurgaon, Haryana",
   serviceArea: "Serving dogs & cats across Delhi NCR",
-  /** digits only, used for wa.me links. PLACEHOLDER until VITE_WHATSAPP is set. */
-  whatsapp: (env.VITE_WHATSAPP as string) || "910000000000",
-  email: (env.VITE_SUPPORT_EMAIL as string) || "hello@example.com",
-  phone: (env.VITE_SUPPORT_PHONE as string) || "+91 00000 00000",
-  /** Shown only once issued. */
-  fssai: (env.VITE_FSSAI as string) || "",
+  /** digits only, used for wa.me links. */
+  whatsapp: (env.VITE_WHATSAPP as string) || "919599767528",
+  email: (env.VITE_SUPPORT_EMAIL as string) || "support@doggzi.com",
+  phone: (env.VITE_SUPPORT_PHONE as string) || "+91 95997 67528",
+  supportHours: "9 am – 8 pm IST, Monday to Sunday",
+  /** FSSAI state licence. */
+  fssai: (env.VITE_FSSAI as string) || "10826005000272",
+  fssaiValidTill: "08-02-2027",
+  cin: "U47734HR2025PTC133786",
+  registeredOffice: "205, Arcadia Unitech, Sector-49, Gurugram, Haryana 122018",
+  operatingPremises: "LGF, G-45, Sushant Shopping Arcade, Sushant Marg, Gurugram, Haryana 122002",
+  grievanceOfficer: { name: "Abhiyash", email: "abhiyash@doggzi.com" },
   // App stores (Fresh Food is ordered in the app)
   appStoreUrl: "https://apps.apple.com/in/app/doggzi/id6757533673",
   playStoreUrl: "https://play.google.com/store/apps/details?id=com.doggzi.doggzi&hl=en_IN&referrer=utm_source%3Dweb%26utm_medium%3Dfresh_food",

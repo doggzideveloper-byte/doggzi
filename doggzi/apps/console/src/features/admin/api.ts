@@ -44,7 +44,19 @@ export interface Product {
 export interface Approvals {
   photos: { listing_id: string; sku: string; product: string; vendor: string; meta: { name?: string; size?: number } | null; at: string }[];
   requests: { id: string; name: string; brand: string | null; category: string | null; price_paise: number | null; vendor: string | null; at: string }[];
+  listing_images: { id: string; listing_id: string; sku: string; product: string; vendor: string; url: string; source: "upload" | "url_import" | "open_pet_food_facts"; at: string }[];
 }
+export interface MissingImages { count: number; listings: { sku: string; product: string; vendor: string; barcode: string | null }[] }
+export interface Coupon {
+  id: string; code: string; type: "percent" | "flat"; value: number; max_discount_paise: number | null; min_order_paise: number;
+  scope: "services" | "marketplace" | "bundle" | "all"; first_order_only: boolean; total_limit: number | null; per_user_limit: number | null;
+  valid_from: string; valid_to: string; active: boolean; created_at: string; updated_at: string; redeemed_count: number; redeemed_total_paise: number;
+}
+export type BundleVertical = "fresh_food" | "grooming" | "accessory";
+export interface BundleItem { id: string; vertical: BundleVertical; ref?: string | null; label: string; qty: number; value_paise: number | null; sort_order?: number }
+export interface Bundle { id: string; name: string; price_paise: number; value_paise: number; start_at: string; end_at: string; daily_cap: number | null; active: boolean; items: BundleItem[] }
+export interface BundleSubOrder { id: string; vertical: BundleVertical; status: string; note: string | null }
+export interface BundleOrder { id: string; bundle_id: string; status: string; total_paise: number; discount_paise: number; coupon_code: string | null; created_at: string; sub_orders: BundleSubOrder[] }
 export interface Payments {
   payments: { id: string; order_ref: string; amount_paise: number; method: string; status: string; at: string }[];
   refunds: { ref: string; order_ref: string; amount_paise: number; status: string; at: string | null }[];
@@ -104,6 +116,17 @@ export const adm = {
   approvals: () => get<Approvals>("/catalog/approvals"),
   decidePhoto: (id: string, approve: boolean) => post(`/catalog/approvals/photos/${id}`, { approve }),
   decideRequest: (id: string, approve: boolean) => post(`/catalog/approvals/requests/${id}`, { approve }),
+  decideListingImage: (id: string, approve: boolean) => post(`/catalog/approvals/listing-images/${id}`, { approve }),
+  importBarcode: (product_id: string, barcode: string) => post<{ name: string; status: string }>("/catalog/products/import-barcode", { product_id, barcode }),
+  missingImages: () => get<MissingImages>("/catalog/products/missing-images"),
+  coupons: () => get<Coupon[]>("/coupons"),
+  addCoupon: (b: Record<string, unknown>) => post<Coupon>("/coupons", b),
+  patchCoupon: (id: string, b: Record<string, unknown>) => patch<Coupon>(`/coupons/${id}`, b),
+  bundles: () => get<Bundle[]>("/bundles"),
+  addBundle: (b: Record<string, unknown>) => post<Bundle>("/bundles", b),
+  patchBundle: (id: string, b: Record<string, unknown>) => patch<Bundle>(`/bundles/${id}`, b),
+  bundleOrders: () => get<BundleOrder[]>("/bundles/orders"),
+  patchBundleSubOrder: (id: string, b: Record<string, unknown>) => patch<BundleOrder>(`/bundles/sub-orders/${id}`, b),
   payments: () => get<Payments>("/payments"),
   content: () => get<Content>("/content"),
   addContent: (b: Record<string, unknown>) => post<ContentItem>("/content", b),

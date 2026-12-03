@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...core import cache, codes, dispatch
+from ...core import cache, codes, coupons, dispatch
 from ...core.config import get_settings
 from ...core.pets import PetLookup, get_pet_lookup, require_own_pet
 from ...core.security import AuthUser, get_user
@@ -67,8 +67,17 @@ def create_booking(body: BookingIn, user: AuthUser = Depends(get_user), db: Sess
     total = sum(items[s].price_paise or 0 for s in slugs)  # never trust the client total
     if body.client_total_paise is not None and body.client_total_paise != total:
         log.warning("client total %s differs from server total %s", body.client_total_paise, total)
-    b = Booking(user_id=user.id, pet_id=body.pet_id, slot_id=slot.id, address_json=body.address.model_dump(), status="requested", total_paise=total, notes=body.notes,
-                customer_phone=user.phone or None, pet_snapshot=pet, pay_after_service=True)
+
+    discount = 0
+    booking_id = uuid.uuid4()
+    coupon_code = None
+    if body.coupon_code:
+        coupon_code = body.coupon_code.strip().upper()
+        discount = coupons.redeem(coupon_code, total, user.id, f"booking:{booking_id}")
+        total -= discount
+
+    b = Booking(id=booking_id, user_id=user.id, pet_id=body.pet_id, slot_id=slot.id, address_json=body.address.model_dump(), status="requested", total_paise=total,
+                discount_paise=discount, coupon_code=coupon_code, notes=body.notes, customer_phone=user.phone or None, pet_snapshot=pet, pay_after_service=True)
     db.add(b)
     db.flush()
     for s in slugs:

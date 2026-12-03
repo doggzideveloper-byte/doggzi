@@ -63,6 +63,8 @@ class Booking(TimestampMixin, Base):
     address_json: Mapped[dict] = mapped_column(Json, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="requested")
     total_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    discount_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    coupon_code: Mapped[str | None] = mapped_column(String(32))
     notes: Mapped[str | None] = mapped_column(String(500))
     # Snapshots taken at booking time (the provider panel shows them without calling other services).
     customer_phone: Mapped[str | None] = mapped_column(String(16))

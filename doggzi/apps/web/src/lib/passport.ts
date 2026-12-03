@@ -42,6 +42,22 @@ export function usePet(): { pet: Passport | null; isDemo: boolean } {
   return { pet: saved && saved.name ? saved : null, isDemo: false };
 }
 
+/**
+ * Generic stand-in so category pages can render sensible copy before a passport exists.
+ * `name: "your pet"` lets every "for {pet.name}" string in those pages read naturally with no
+ * code changes there; pages that need a real "has a passport?" check use `hasPet` instead.
+ */
+export const GENERIC_PET: Passport = { name: "your pet", type: "dog", breed: "Mixed / Not sure", created_at: "" };
+
+/**
+ * Like `usePet`, but never null: pages that personalise copy when a real pet exists and fall back
+ * to generic defaults otherwise read `hasPet` instead of null-checking `pet`.
+ */
+export function usePetOrDefault(): { pet: Passport; hasPet: boolean; isDemo: boolean } {
+  const { pet, isDemo } = usePet();
+  return { pet: pet ?? GENERIC_PET, hasPet: !!pet, isDemo };
+}
+
 /** One-shot flag for "came here from page X" (used for welcome-back copy and the orange handoff). */
 export const from = {
   set: (v: string) => { try { sessionStorage.setItem("dz.from", v); } catch { /* ignore */ } },

@@ -42,6 +42,8 @@ class AddressIn(BaseModel):
     landmark: str | None = Field(default=None, max_length=120)
     city: str = Field(min_length=1, max_length=60)
     pincode: str
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
 
     @field_validator("pincode")
     @classmethod
@@ -57,6 +59,7 @@ class BookingIn(BaseModel):
     item_slugs: list[str] = Field(min_length=1, max_length=20)
     address: AddressIn
     notes: str | None = Field(default=None, max_length=500)
+    coupon_code: str | None = Field(default=None, max_length=32)
     # Ignored for pricing: the server always recomputes. Accepted only so mismatches can be spotted in logs.
     client_total_paise: int | None = None
 
@@ -74,6 +77,8 @@ class BookingOut(BaseModel):
     address: dict
     status: Status
     total_paise: int
+    discount_paise: int
+    coupon_code: str | None
     items: list[BookingItemOut]
     notes: str | None
     created_at: datetime

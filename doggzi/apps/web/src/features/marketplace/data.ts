@@ -19,7 +19,7 @@ const fallback = (): MListing[] =>
   PRODUCTS.map((p) => ({
     id: p.sku, sku: p.sku, name: p.name, brand: p.brand, category: p.category, pet_types: p.pet_type === "both" ? ["dog", "cat"] : [p.pet_type],
     description: null, pack_size: null, price_paise: p.price_paise, mrp_paise: p.mrp_paise, in_stock: p.stock_qty > 0, available_qty: p.stock_qty,
-    photo_url: null, popularity_rank: p.popularity, vendor: FALLBACK_VENDOR,
+    photo_url: null, images: [], popularity_rank: p.popularity, vendor: FALLBACK_VENDOR,
   }));
 
 /**

@@ -70,6 +70,7 @@ def item_outs(db: Session, items: list[ServiceItem]) -> list[ItemOut]:
 def booking_out(b: Booking) -> BookingOut:
     return BookingOut(
         id=b.id, pet_id=b.pet_id, slot=slot_out(b.slot), address=b.address_json, status=b.status, total_paise=b.total_paise,  # type: ignore[arg-type]
+        discount_paise=b.discount_paise, coupon_code=b.coupon_code,
         items=[BookingItemOut(slug=bi.item.slug, name=bi.item.name, price_paise_at_booking=bi.price_paise_at_booking) for bi in b.items],
         notes=b.notes, created_at=_aware(b.created_at),
     )

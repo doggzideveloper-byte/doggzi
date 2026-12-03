@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     market_url: str = "http://market:8000"
     pet_profile_url: str = "http://pet-profile:8000"
     notification_url: str = "http://notification:8000"
+    coupons_url: str = "http://coupons:8000"
+    bundles_url: str = "http://bundles:8000"
     live_window_seconds: int = 60  # "on the site right now" = a heartbeat in the last 60 s
     live_key_ttl_seconds: int = 90
     exports_per_hour: int = 20  # CSV exports per ADMIN per hour

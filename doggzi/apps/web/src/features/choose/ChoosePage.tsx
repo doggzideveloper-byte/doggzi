@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
-import { Badge, Button, FlipCard, Header, HighlightName, PassportChip, SiteFooter } from "@/design-system/components";
+import { useNavigate } from "react-router-dom";
+import { Badge, Button, FlipCard, HighlightName } from "@/design-system/components";
 import { css, ms } from "@/design-system/motion";
 import { inr, possessive } from "@/lib/format";
-import { from, useFrom, usePet } from "@/lib/passport";
+import { from, useFrom } from "@/lib/passport";
+import type { Passport } from "@/lib/passport";
 import { isReduced, useReduced } from "@/lib/reducedMotion";
 import { useNarrow } from "@/lib/device";
 import { BagIcon, BowlIcon, BrushIcon } from "./icons";
@@ -17,15 +18,15 @@ const CARDS: { key: Key; title: string; route: string; bg: string; fg: string; t
   { key: "mkt", title: "Marketplace", route: "/marketplace", bg: "var(--section-market)", fg: "var(--dz-ink)", tilt: 4, badge: "Local stores" },
 ];
 
-/** Page 2 (/choose): three flip cards personalised with the pet's name. */
-export default function ChoosePage() {
-  const { pet } = usePet();
+/** Landing page, top half: three flip cards, personalised with the pet's name once a passport exists. */
+export function ChooseSection({ pet, hasPet }: { pet: Passport; hasPet: boolean }) {
   const nav = useNavigate();
   const reduced = useReduced();
   const mobile = useNarrow(640, 660);
   const [flipped, setFlipped] = useState<Key | null>(null);
   const [handoff, setHandoff] = useState<{ key: Key; rect: DOMRect } | null>(null);
-  const returning = useFrom() !== "passport";
+  const cameFrom = useFrom();
+  const returning = hasPet && cameFrom !== "passport";
   const wraps = useRef<Partial<Record<Key, HTMLDivElement | null>>>({});
   const handoffRef = useRef<HTMLDivElement>(null);
 
@@ -62,7 +63,6 @@ export default function ChoosePage() {
     ).onfinish = go;
   }, [handoff, nav]);
 
-  if (!pet) return <Navigate to="/" replace />;
   const t = TEASERS[pet.type] || TEASERS.dog;
 
   const toggle = (key: Key) => {
@@ -81,12 +81,12 @@ export default function ChoosePage() {
   };
 
   const back = (c: (typeof CARDS)[number]) => {
-    const bar = <div className={s.backBar} style={{ background: c.bg, color: c.fg }}><span>{c.title}</span><span>for {pet.name}</span></div>;
+    const bar = <div className={s.backBar} style={{ background: c.bg, color: c.fg }}><span>{c.title}</span>{hasPet && <span>for {pet.name}</span>}</div>;
     let body: React.ReactNode;
     if (c.key === "fresh")
       body = (
         <>
-          <p className={s.lead}>Meals portioned for {possessive(pet.name)} size</p>
+          <p className={s.lead}>{hasPet ? `Meals portioned for ${possessive(pet.name)} size` : "Meals portioned to your pet's size"}</p>
           <ul className={s.dotList}>{FRESH_POINTS.map((p) => <li key={p}><span aria-hidden="true" className={s.dot} />{p}</li>)}</ul>
           <p className={s.foot}>Starts at <strong style={{ fontWeight: 600 }}>{inr(FRESH_FROM_PRICE)}</strong> / week</p>
         </>
@@ -94,7 +94,7 @@ export default function ChoosePage() {
     else if (c.key === "svc")
       body = (
         <>
-          <p className={s.lead}>What we can do for {pet.name}</p>
+          <p className={s.lead}>{hasPet ? `What we can do for ${pet.name}` : "What we can do for your pet"}</p>
           <ul className={s.pills}>{t.services.map((x) => <li key={x}>{x}</li>)}</ul>
           <p className={s.foot} style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}><span aria-hidden="true" className={s.dot} style={{ marginTop: 0 }} />Booked &amp; tracked end to end</p>
         </>
@@ -120,47 +120,43 @@ export default function ChoosePage() {
     );
   };
 
-  const desc: Record<Key, string> = { fresh: `Chef-cooked meals for ${pet.name}`, svc: t.svcDesc, mkt: "Food, toys and gear from stores near you" };
+  const desc: Record<Key, string> = { fresh: hasPet ? `Chef-cooked meals for ${pet.name}` : "Chef-cooked meals for your pet", svc: t.svcDesc, mkt: "Food, toys and gear from stores near you" };
   const icon: Record<Key, JSX.Element> = { fresh: <BowlIcon />, svc: <BrushIcon />, mkt: <BagIcon /> };
   const hc = handoff && CARDS.find((c) => c.key === handoff.key);
 
   return (
-    <div style={{ minHeight: "100vh" }}>
-      <Header right={<PassportChip pet={pet} />} />
-      <main className={s.main}>
-        <div className={s.intro}>
-          {returning && <Badge>Welcome back, {pet.name}</Badge>}
-          <h1 className={`dz-display ${s.h1}`}>What does <HighlightName>{pet.name}</HighlightName> need today?</h1>
-          <p className={s.sub}>Pick one. You can always come back.</p>
-        </div>
-        <div className={s.cards}>
-          {CARDS.map((c) => (
-            <FlipCard
-              key={c.key}
-              ref={(el) => (wraps.current[c.key] = el)}
-              className={s.card}
-              style={mobile && flipped === c.key ? { height: "25rem" } : undefined}
-              flipped={flipped === c.key}
-              dimmed={!!flipped && flipped !== c.key}
-              reduced={reduced}
-              onToggle={() => toggle(c.key)}
-              label={`${c.title}: ${desc[c.key]}. Flip for details`}
-              frontStyle={{ background: c.bg, color: c.fg }}
-              front={
-                <span className={s.front} style={{ position: "absolute", inset: 0 }}>
-                  <Badge size="sm" style={{ alignSelf: "flex-start", fontSize: "0.8125rem" }}>{c.badge}</Badge>
-                  <span className={s.icon}>{icon[c.key]}</span>
-                  <span className={s.title}>{c.title}</span>
-                  <span className={s.desc}>{desc[c.key]}</span>
-                </span>
-              }
-              back={back(c)}
-            />
-          ))}
-        </div>
-      </main>
-      <SiteFooter />
+    <section aria-label="Choose" className={s.main}>
+      <div className={s.intro}>
+        {returning && <Badge>Welcome back, {pet.name}</Badge>}
+        <h1 className={`dz-display ${s.h1}`}>{hasPet ? <>What does <HighlightName>{pet.name}</HighlightName> need today?</> : "What does your pet need today?"}</h1>
+        <p className={s.sub}>Pick one. You can always come back.</p>
+      </div>
+      <div className={s.cards}>
+        {CARDS.map((c) => (
+          <FlipCard
+            key={c.key}
+            ref={(el) => (wraps.current[c.key] = el)}
+            className={s.card}
+            style={mobile && flipped === c.key ? { height: "25rem" } : undefined}
+            flipped={flipped === c.key}
+            dimmed={!!flipped && flipped !== c.key}
+            reduced={reduced}
+            onToggle={() => toggle(c.key)}
+            label={`${c.title}: ${desc[c.key]}. Flip for details`}
+            frontStyle={{ background: c.bg, color: c.fg }}
+            front={
+              <span className={s.front} style={{ position: "absolute", inset: 0 }}>
+                <Badge size="sm" style={{ alignSelf: "flex-start", fontSize: "0.8125rem" }}>{c.badge}</Badge>
+                <span className={s.icon}>{icon[c.key]}</span>
+                <span className={s.title}>{c.title}</span>
+                <span className={s.desc}>{desc[c.key]}</span>
+              </span>
+            }
+            back={back(c)}
+          />
+        ))}
+      </div>
       {hc && <div ref={handoffRef} role="presentation" className={s.handoff} style={{ background: hc.bg }} />}
-    </div>
+    </section>
   );
 }

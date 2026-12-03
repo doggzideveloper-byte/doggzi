@@ -1,6 +1,5 @@
 import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Navigate } from "react-router-dom";
 import { Badge, FAQ, Header, Loading, Skeleton, SkeletonCard, PassportChip, SiteFooter, Sweep, Testimonials, useSectionReveals } from "@/design-system/components";
 import { css, ms } from "@/design-system/motion";
 import { CATEGORIES, DELIVERY_COMPARE, PICK_RULES } from "@/content/marketplace";
@@ -10,7 +9,7 @@ import { market, type MListing } from "@/lib/api/market";
 import type { PetType } from "@/lib/api/petProfile";
 import { useNarrow } from "@/lib/device";
 import { inrPaise } from "@/lib/format";
-import { avatarVariant, useFrom, usePet } from "@/lib/passport";
+import { avatarVariant, useFrom, usePetOrDefault } from "@/lib/passport";
 import { lazyWithPreload, usePreloadWhenIdle } from "@/lib/lazy";
 import { isReduced } from "@/lib/reducedMotion";
 import { FilterPanel, ResultCount } from "./FilterPanel";
@@ -72,19 +71,19 @@ function Bag() {
 
 /** Page 5 (/marketplace): products from local stores, filtered to the pet; cart split per store. */
 export default function MarketplacePage() {
-  const { pet, isDemo } = usePet();
+  const { pet, hasPet, isDemo } = usePetOrDefault();
   usePreloadWhenIdle(ProductSheet, FilterSheet, CheckoutDrawer);
   const narrow = useNarrow(700, 740);
   const cameFrom = useFrom();
   const { all, forPet, vendors, offline, loading, error, refetch } = useMarketCatalog();
   const lines = cartStore.use();
   const notified = notifyStore.use();
-  const petDefault: PetType = pet?.type === "cat" ? "cat" : "dog";
+  const petDefault: PetType = pet.type === "cat" ? "cat" : "dog";
   const { f, set, clear, active } = useFilters(petDefault);
   /** Hero toggle + "Picked for": "Both" keeps the passport's pet for the personal picks. */
   const mode: PetType = f.pet === "both" ? petDefault : f.pet;
   const query = useDeferredValue(toQuery(f));
-  const shop = useQuery({ queryKey: ["market", "browse", query], queryFn: () => market.browse(query), enabled: !offline && !!pet, staleTime: 30_000, placeholderData: keepPreviousData, retry: (n, e) => !isUnreachable(e) && n < 1 });
+  const shop = useQuery({ queryKey: ["market", "browse", query], queryFn: () => market.browse(query), enabled: !offline, staleTime: 30_000, placeholderData: keepPreviousData, retry: (n, e) => !isUnreachable(e) && n < 1 });
   const local = useMemo(() => (offline ? browseLocal(all, f) : null), [offline, all, f]);
   const view = local || shop.data || null;
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -116,7 +115,7 @@ export default function MarketplacePage() {
 
   const byId = useMemo(() => new Map(all.map((i) => [i.id, i])), [all]);
   const online = !offline;
-  const setQty = useCallback((id: string, qty: number) => setQtyRaw(id, qty, online && !isDemo), [online, isDemo]);
+  const setQty = useCallback((id: string, qty: number) => setQtyRaw(id, qty, online && !isDemo && hasPet), [online, isDemo, hasPet]);
   const qtyOf = (id: string) => lines.find((l) => l.listing_id === id)?.qty || 0;
 
   /** Fly-to-cart: the card's tile arcs into the cart pill (same move as Services). */
@@ -156,7 +155,6 @@ export default function MarketplacePage() {
   const onOpen = useCallback((item: MListing, opener: HTMLElement) => { lastFocus.current = opener; setSheet(item); }, []);
   const onNotify = useCallback((item: MListing) => notifyStore.set((l) => (l.includes(item.sku) ? l : [...l, item.sku])), []);
 
-  if (!pet) return <Navigate to="/" replace />;
   const petKey = avatarVariant(pet.type, pet.breed);
   const list = view?.items || [];
   // The grid (dozens of cards) renders as an interruptible background update, in short slices instead of one long
@@ -194,7 +192,7 @@ export default function MarketplacePage() {
   return (
     <div ref={root} className={`${s.root} ${narrow ? s.narrow : ""}`}>
       <div ref={overlay} aria-hidden="true" className={s.overlay} />
-      <Header right={<PassportChip pet={pet} pop={false} />} />
+      <Header right={hasPet ? <PassportChip pet={pet} pop={false} /> : undefined} />
       <main>
         <section className={s.hero}>
           <div className={`${s.wrap} ${s.heroGrid}`}>
@@ -356,7 +354,7 @@ export default function MarketplacePage() {
           onClose={() => { setFiltersOpen(false); (lastFocus.current as HTMLElement | null)?.focus?.({ preventScroll: true }); }} />
       )}
       {drawer && (
-        <CheckoutDrawer narrow={narrow} lines={lines} byId={byId} pet={pet} isDemo={isDemo} offline={offline} setQty={setQty}
+        <CheckoutDrawer narrow={narrow} lines={lines} byId={byId} pet={pet} isDemo={isDemo || !hasPet} offline={offline} setQty={setQty}
           onPaid={() => cartStore.set([])}
           onClose={() => { setDrawer(false); (lastFocus.current as HTMLElement | null)?.focus?.({ preventScroll: true }); }} />
       )}

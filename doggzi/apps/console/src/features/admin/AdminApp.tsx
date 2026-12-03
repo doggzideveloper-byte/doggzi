@@ -6,17 +6,20 @@ import { panelsFor, session, useSession, type Role } from "@/lib/session";
 import { MuteButton, UiProvider } from "../common/ui";
 import { adm } from "./api";
 import { Bookings, Pipeline } from "./Boards";
+import { Bundles } from "./Bundles";
 import { Content } from "./Content";
+import { Coupons } from "./Coupons";
 import { AdminKit } from "./kit";
 import { Overview } from "./Overview";
 import { Audit, Catalog, Customers, Orders, Payments, Team } from "./Tables";
 import s from "./adm.module.css";
 
-type Mod = "today" | "bookings" | "orders" | "catalog" | "vendors" | "providers" | "customers" | "payments" | "content" | "team" | "audit";
+type Mod = "today" | "bookings" | "orders" | "catalog" | "coupons" | "bundles" | "vendors" | "providers" | "customers" | "payments" | "content" | "team" | "audit";
 /** [key, label, swatch, OPS can open]. OPS sees Vendors / Providers read-only (PANEL_ADMIN: "ADMIN full, OPS view"). */
 const MODULES: [Mod, string, string, boolean][] = [
   ["today", "Overview", "var(--dz-cream)", true], ["bookings", "Bookings", "var(--dz-green)", true], ["orders", "Orders", "var(--dz-pink)", true],
-  ["catalog", "Catalog", "var(--dz-ink)", false], ["vendors", "Vendors", "var(--dz-pink)", true], ["providers", "Providers", "var(--dz-green)", true],
+  ["catalog", "Catalog", "var(--dz-ink)", false], ["coupons", "Coupons", "var(--dz-orange)", false], ["bundles", "Bundles", "var(--dz-green)", false],
+  ["vendors", "Vendors", "var(--dz-pink)", true], ["providers", "Providers", "var(--dz-green)", true],
   ["customers", "Customers", "var(--dz-cream)", true], ["payments", "Payments", "var(--dz-ink)", false], ["content", "Content", "var(--dz-orange)", false],
   ["team", "Team", "var(--dz-ink)", false], ["audit", "Audit log", "var(--dz-ink)", false],
 ];
@@ -85,6 +88,8 @@ function Panel() {
             {mod === "bookings" && <Bookings />}
             {mod === "orders" && <Orders />}
             {mod === "catalog" && <Catalog />}
+            {mod === "coupons" && <Coupons />}
+            {mod === "bundles" && <Bundles />}
             {mod === "vendors" && <Pipeline key="v" kind="vendors" />}
             {mod === "providers" && <Pipeline key="p" kind="providers" />}
             {mod === "customers" && <Customers />}

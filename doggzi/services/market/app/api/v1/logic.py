@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from ...core.facets import brand_display, brand_key
 from ...core.time import utcnow
 from ...models import Listing, Order, Product, StockReservation, SubOrder, Vendor
-from ...schemas.market import ListingOut, OrderOut, SubOrderItemOut, SubOrderOut, VendorOut
+from ...schemas.market import ListingImageOut, ListingOut, OrderOut, SubOrderItemOut, SubOrderOut, VendorOut
 
 
 def aware(d: datetime) -> datetime:
@@ -46,10 +46,12 @@ def reserved_qty(db: Session, listing_ids: list) -> dict:
 def listing_out(item: Listing, reserved: int = 0) -> ListingOut:
     p = item.product
     avail = max(0, item.stock_qty - reserved)
+    images = [ListingImageOut(id=i.id, url=i.url, sort_order=i.sort_order, source=i.source, licence=i.licence, attribution=i.attribution)  # type: ignore[arg-type]
+              for i in sorted(item.images, key=lambda i: i.sort_order) if i.status == "approved"]
     return ListingOut(
         id=item.id, sku=item.sku, name=p.name, brand=brand_display(p.brand), brand_key=brand_key(p.brand), category=p.category, pet_types=list(p.pet_types or []),  # type: ignore[arg-type]
         description=p.description, pack_size=p.pack_size, price_paise=item.price_paise, mrp_paise=item.mrp_paise,
-        in_stock=avail > 0, available_qty=avail, photo_url=item.photo_url, popularity_rank=p.popularity_rank, vendor=vendor_out(item.vendor),
+        in_stock=avail > 0, available_qty=avail, photo_url=item.photo_url, images=images, popularity_rank=p.popularity_rank, vendor=vendor_out(item.vendor),
     )
 
 
@@ -62,5 +64,5 @@ def sub_order_out(so: SubOrder) -> SubOrderOut:
 
 
 def order_out(o: Order) -> OrderOut:
-    return OrderOut(id=o.id, status=o.status, total_paise=o.total_paise, address=o.address_json, created_at=aware(o.created_at),  # type: ignore[arg-type]
-                    sub_orders=[sub_order_out(s) for s in o.sub_orders], lines=list(o.lines_json or []))
+    return OrderOut(id=o.id, status=o.status, total_paise=o.total_paise, discount_paise=o.discount_paise, coupon_code=o.coupon_code,  # type: ignore[arg-type]
+                    address=o.address_json, created_at=aware(o.created_at), sub_orders=[sub_order_out(s) for s in o.sub_orders], lines=list(o.lines_json or []))

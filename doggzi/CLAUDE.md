@@ -5,11 +5,14 @@ We build **page by page**. For each page we build its frontend and the backend i
 
 ## Product in one breath
 Doggzi is a premium pet-care brand in Delhi NCR, for **dogs and cats only**. The site flow:
-1. **Pet Passport** (`/`): ask only pet name, type (dog/cat) and breed, then create a passport.
-2. **Choose** (`/choose`): three flip cards, personalised with the pet's name: Fresh Food, Services, Marketplace.
-3. **Fresh Food** (`/fresh-food`): a fixed page that promotes the app and the subscription, and explains why fresh food beats kibble.
-4. **Services** (`/services`): an Urban Company-style booking flow, personalised to the pet's type.
-5. **Marketplace** (`/marketplace`): products from local vendors, filtered to the pet.
+1. **Landing** (`/`): one scrollable page (`features/landing/LandingPage.tsx`) combining two sections —
+   Choose up top (`ChooseSection`, from `features/choose/ChoosePage.tsx`): three flip cards, personalised
+   with the pet's name once a passport exists, and generic copy before one does; Pet Passport below
+   (`PassportSection`, from `features/passport/PassportPage.tsx`): name, type (dog/cat) and breed, then
+   create a passport. `/choose` redirects (client-side `Navigate replace`) to `/` for old links.
+2. **Fresh Food** (`/fresh-food`): a fixed page that promotes the app and the subscription, and explains why fresh food beats kibble.
+3. **Services** (`/services`): an Urban Company-style booking flow, personalised to the pet's type.
+4. **Marketplace** (`/marketplace`): products from local vendors, filtered to the pet.
 
 Tagline: **"Not just food. Their food."**
 

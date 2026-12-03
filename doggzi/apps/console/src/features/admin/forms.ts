@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { inr, istYmd } from "@/lib/format";
-import { adm, type BookingCard, type ContentItem, type CustomerRow, type Product, type Provider, type ServiceItem, type SubOrder, type Vendor } from "./api";
+import { adm, type BookingCard, type Bundle, type Coupon, type ContentItem, type CustomerRow, type Product, type Provider, type ServiceItem, type SubOrder, type Vendor } from "./api";
 import { MONEY, PHONE, PIN, PINS, type FormDef } from "./kit";
 
 /** Every "+ Add" drawer (Revision 1). Each one validates on the client, the server validates again, and every save is audited. */
@@ -119,6 +119,21 @@ export const forms = {
     };
   },
 
+  importBarcode(products: Product[]): FormDef {
+    return {
+      title: "Import barcode photo", cta: "Import",
+      fields: [
+        { key: "product", label: "Product", kind: "select", req: true, options: [["", "Choose a product"], ...products.map((p) => [p.id, `${p.name} · ${p.brand}`] as [string, string])] },
+        { key: "barcode", label: "Barcode (EAN/UPC)", kind: "number", req: true, help: "Looked up on Open Pet Food Facts — the photo only lands if that barcode has one.",
+          check: (b) => (String(b).length < 6 ? "That's too short for a barcode." : undefined) },
+      ],
+      save: async (v) => {
+        const r = await adm.importBarcode(String(v.product), String(v.barcode));
+        return r.status === "imported" ? `Photo imported for ${r.name}.` : `No Open Pet Food Facts match for that barcode — ask the vendor to upload one instead.`;
+      },
+    };
+  },
+
   vendor(done: (x: Vendor) => void): FormDef {
     return {
       title: "Add vendor", initial: { commission: "12" },
@@ -222,6 +237,71 @@ export const forms = {
         { key: "page", label: "Show on", kind: "select", req: true, options: PAGES },
       ],
       save: async (v) => { const x = await adm.addContent({ kind: "video", url: v.url, page: v.page }); done(x); return "Video added."; },
+    };
+  },
+
+  coupon(done: (x: Coupon) => void): FormDef {
+    const istStart = (d: string) => new Date(`${d}T00:00:00+05:30`).toISOString();
+    const istEnd = (d: string) => new Date(`${d}T23:59:59+05:30`).toISOString();
+    return {
+      title: "Add coupon", initial: { type: "flat", scope: "all", per_user_limit: "1", valid_from: istYmd(), valid_to: istYmd() },
+      fields: [
+        { key: "code", label: "Code", req: true, ph: "e.g. WELCOME50", check: (c) => (/^[A-Za-z0-9]{3,32}$/.test(String(c)) ? undefined : "Letters and numbers only, 3-32 characters.") },
+        { key: "type", label: "Discount type", kind: "select", req: true, options: [["flat", "Flat ₹ off"], ["percent", "% off"]] },
+        { key: "value", label: "value", kind: "number", req: true,
+          check: (val, v) => (v.type === "percent" && +String(val) > 100 ? "A percent discount can't be over 100." : undefined) },
+        { key: "max_discount", label: "Max discount (₹, optional)", kind: "number", help: "Caps a % discount. Leave blank for no cap." },
+        { key: "min_order", label: "Minimum order (₹)", kind: "number" },
+        { key: "scope", label: "Where it works", kind: "select", req: true, options: [["all", "Every checkout"], ["services", "Services only"], ["marketplace", "Marketplace only"], ["bundle", "Christmas Bundle only"]] },
+        { key: "first_order_only", label: "First order only", kind: "check" },
+        { key: "total_limit", label: "Total redemptions allowed (optional)", kind: "number", help: "Leave blank for unlimited." },
+        { key: "per_user_limit", label: "Per-customer limit", kind: "number", help: "Leave blank for unlimited." },
+        { key: "valid_from", label: "Valid from (IST)", kind: "date", req: true },
+        { key: "valid_to", label: "Valid to (IST)", kind: "date", req: true, check: (to, v) => (v.valid_from && String(to) < String(v.valid_from) ? "Must be on or after the start date." : undefined) },
+      ],
+      save: async (v) => {
+        const x = await adm.addCoupon({
+          code: v.code, type: v.type, value: v.type === "percent" ? +String(v.value) : +String(v.value) * 100,
+          max_discount_paise: v.max_discount ? +String(v.max_discount) * 100 : null, min_order_paise: v.min_order ? +String(v.min_order) * 100 : 0,
+          scope: v.scope, first_order_only: !!v.first_order_only, total_limit: v.total_limit ? +String(v.total_limit) : null, per_user_limit: v.per_user_limit ? +String(v.per_user_limit) : null,
+          valid_from: istStart(String(v.valid_from)), valid_to: istEnd(String(v.valid_to)), active: true,
+        });
+        done(x);
+        return `${x.code} is live.`;
+      },
+    };
+  },
+
+  bundle(done: (x: Bundle) => void): FormDef {
+    const istStart = (d: string) => new Date(`${d}T00:00:00+05:30`).toISOString();
+    const istEnd = (d: string) => new Date(`${d}T23:59:59+05:30`).toISOString();
+    return {
+      title: "Add bundle", cta: "Create bundle", initial: { price: "559", valid_from: istYmd(), valid_to: istYmd(), fresh_food_label: "2 × Fresh Food, 600 g each", grooming_label: "Grooming session", accessory_label: "Pet accessory" },
+      fields: [
+        { key: "name", label: "Name", req: true, ph: "e.g. Christmas Bundle" },
+        { key: "price", label: "Price (₹)", kind: "number", req: true, check: MONEY },
+        { key: "daily_cap", label: "Daily cap (optional)", kind: "number", help: "Max paid orders per day. Leave blank for unlimited." },
+        { key: "valid_from", label: "Starts (IST)", kind: "date", req: true },
+        { key: "valid_to", label: "Ends (IST)", kind: "date", req: true, check: (to, v) => (v.valid_from && String(to) < String(v.valid_from) ? "Must be on or after the start date." : undefined) },
+        { key: "fresh_food_label", label: "Fresh-food item label", req: true, help: "No kitchen system yet — ops dispatches this leg by phone/WhatsApp from the Bundles → Orders tab." },
+        { key: "grooming_label", label: "Grooming item label", req: true },
+        { key: "grooming_slug", label: "Grooming service slug", req: true, ph: "e.g. dental-cleaning", help: "Must match a slug in Catalog → Services." },
+        { key: "accessory_label", label: "Accessory item label", req: true },
+        { key: "accessory_listing_id", label: "Accessory listing ID", req: true, help: "The marketplace listing's ID (Catalog → Marketplace products)." },
+      ],
+      save: async (v) => {
+        const x = await adm.addBundle({
+          name: v.name, price_paise: +String(v.price) * 100, daily_cap: v.daily_cap ? +String(v.daily_cap) : null, active: true,
+          start_at: istStart(String(v.valid_from)), end_at: istEnd(String(v.valid_to)),
+          items: [
+            { vertical: "fresh_food", label: v.fresh_food_label, qty: 2 },
+            { vertical: "grooming", ref: v.grooming_slug, label: v.grooming_label, qty: 1 },
+            { vertical: "accessory", ref: v.accessory_listing_id, label: v.accessory_label, qty: 1 },
+          ],
+        });
+        done(x);
+        return `${x.name} is live on the landing page.`;
+      },
     };
   },
 

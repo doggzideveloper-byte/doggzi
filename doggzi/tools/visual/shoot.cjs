@@ -6,8 +6,8 @@ const fs = require('fs');
 const path = require('path');
 
 const PAGES = [
-  ['passport', '/', false],
-  ['choose', '/choose', true],
+  ['landing-guest', '/', false],
+  ['landing-withpet', '/', true],
   ['explore', '/explore', true],
   ['fresh-food', '/fresh-food', true],
   ['services', '/services', true],
@@ -17,7 +17,7 @@ const PAGES = [
 ];
 
 (async () => {
-  const [base, out, w = '375,390,768,1440,1920'] = process.argv.slice(2);
+  const [base, out, w = '360,375,390,768,1366,1440,1920'] = process.argv.slice(2);
   fs.mkdirSync(out, { recursive: true });
   const b = await chromium.launch();
   for (const width of w.split(',').map(Number)) {

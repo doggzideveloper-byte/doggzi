@@ -150,9 +150,9 @@ function CustomerDrawer({ id, onClose, onChanged, flash }: { id: string; onClose
 
 /* ---------- Catalog (ADMIN) ---------- */
 export function Catalog() {
-  const [sub, setSub] = useState<"services" | "products" | "approvals">("services");
-  const tabs = <SubTabs tabs={[["services", "Services"], ["products", "Marketplace products"], ["approvals", "Approvals"]]} value={sub} onChange={setSub} />;
-  return sub === "services" ? <Services tabs={tabs} /> : sub === "products" ? <Products tabs={tabs} /> : <ApprovalsView tabs={tabs} />;
+  const [sub, setSub] = useState<"services" | "products" | "approvals" | "photos">("services");
+  const tabs = <SubTabs tabs={[["services", "Services"], ["products", "Marketplace products"], ["approvals", "Approvals"], ["photos", "Photos needed"]]} value={sub} onChange={setSub} />;
+  return sub === "services" ? <Services tabs={tabs} /> : sub === "products" ? <Products tabs={tabs} /> : sub === "approvals" ? <ApprovalsView tabs={tabs} /> : <MissingPhotos tabs={tabs} />;
 }
 
 function Services({ tabs }: { tabs: React.ReactNode }) {
@@ -215,7 +215,9 @@ function Products({ tabs }: { tabs: React.ReactNode }) {
   });
   return (
     <TableModule title="Catalog" note="Approve listings, fix brand names, block items such as medicines." subtabs={tabs} cols={["Product", "Brand", "Category", "Price", "Flags", "Status", ""]} numCols={[3]} rows={rows} minWidth="64rem"
-      filters={[["all", "All products"], ["flagged", "Flagged"], ["blocked", "Blocked"]]} adds={<AddBtns items={[["+ Add product", () => openAdd(forms.product(put))]]} />} exportName="products" loading={q.isLoading} error={q.error} />
+      filters={[["all", "All products"], ["flagged", "Flagged"], ["blocked", "Blocked"]]}
+      adds={<AddBtns items={[["+ Add product", () => openAdd(forms.product(put))], ["+ Import barcode photo", () => openAdd(forms.importBarcode(q.data || []))]]} />}
+      exportName="products" loading={q.isLoading} error={q.error} />
   );
 }
 
@@ -226,12 +228,23 @@ function ApprovalsView({ tabs }: { tabs: React.ReactNode }) {
   const rows: Row[] = [
     ...(q.data?.photos || []).map((p) => ({ id: p.listing_id, fk: "photo", search: `${p.product} ${p.vendor}`, cells: [<Cell main="Shop photo" sub={p.meta?.name} />, <Cell main={p.product} sub={p.sku} />, p.vendor, istDT(p.at),
       <Acts><Act onClick={() => act(adm.decidePhoto(p.listing_id, true), "Photo approved.")}>Approve</Act><Act danger onClick={() => act(adm.decidePhoto(p.listing_id, false), "Photo rejected.")}>Reject</Act></Acts>] })),
+    ...(q.data?.listing_images || []).map((i) => ({ id: i.id, fk: "listing_image", search: `${i.product} ${i.vendor}`, cells: [<Cell main="Real photo" sub={i.source === "open_pet_food_facts" ? "Open Pet Food Facts" : i.source === "url_import" ? "URL" : "Upload"} />, <Cell main={i.product} sub={i.sku} />, i.vendor, istDT(i.at),
+      <Acts><Act onClick={() => act(adm.decideListingImage(i.id, true), "Photo approved.")}>Approve</Act><Act danger onClick={() => act(adm.decideListingImage(i.id, false), "Photo rejected.")}>Reject</Act></Acts>] })),
     ...(q.data?.requests || []).map((r) => ({ id: r.id, fk: "request", search: `${r.name} ${r.vendor}`, cells: [<Cell main="New product" sub={[r.brand, r.category, r.price_paise ? inr(r.price_paise) : null].filter(Boolean).join(" · ")} />, r.name, r.vendor || "—", istDT(r.at),
       <Acts><Act onClick={() => act(adm.decideRequest(r.id, true), `${r.name} added to the catalog.`)}>Approve</Act><Act danger onClick={() => act(adm.decideRequest(r.id, false), "Request declined.")}>Reject</Act></Acts>] })),
   ];
   return (
-    <TableModule title="Catalog" note="Vendor photos and product requests. The store is told on WhatsApp." subtabs={tabs} cols={["Type", "Product", "Store", "Sent (IST)", ""]} rows={rows}
-      filters={[["all", "Everything"], ["photo", "Photos"], ["request", "Product requests"]]} exportName={null} loading={q.isLoading} error={q.error} />
+    <TableModule title="Catalog" note="Vendor photos, real listing photos and product requests. The store is told on WhatsApp." subtabs={tabs} cols={["Type", "Product", "Store", "Sent (IST)", ""]} rows={rows}
+      filters={[["all", "Everything"], ["photo", "Shop photos"], ["listing_image", "Real photos"], ["request", "Product requests"]]} exportName={null} loading={q.isLoading} error={q.error} />
+  );
+}
+
+function MissingPhotos({ tabs }: { tabs: React.ReactNode }) {
+  const q = useQuery({ queryKey: ["ad", "missing-images"], queryFn: adm.missingImages });
+  const rows: Row[] = (q.data?.listings || []).map((l) => ({ id: l.sku, fk: "all", search: `${l.product} ${l.vendor}`, cells: [<Cell main={l.product} sub={l.sku} />, l.vendor, l.barcode || "—"] }));
+  return (
+    <TableModule title="Catalog" note={`${q.data?.count ?? 0} listing${q.data?.count === 1 ? "" : "s"} have no approved photo yet. Vendors upload their own, or import one by barcode from the Marketplace products tab.`}
+      subtabs={tabs} cols={["Product", "Store", "Barcode"]} rows={rows} filters={[["all", "Everything"]]} exportName={null} loading={q.isLoading} error={q.error} />
   );
 }
 

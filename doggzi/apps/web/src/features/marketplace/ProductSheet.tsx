@@ -4,7 +4,7 @@ import { css } from "@/design-system/motion";
 import type { MListing } from "@/lib/api/market";
 import { inrPaise } from "@/lib/format";
 import { isReduced } from "@/lib/reducedMotion";
-import { CategoryTile } from "./CategoryTile";
+import { ProductGallery } from "./ProductGallery";
 import { distanceKm } from "./data";
 import s from "./mk.module.css";
 
@@ -42,7 +42,7 @@ export function ProductSheet({ item, narrow, notified, onAdd, onNotify, onClose 
           }
         }}>
         <button type="button" data-close="" className={s.round} style={{ position: "absolute", top: "0.75rem", right: "0.75rem", zIndex: 2 }} onClick={() => close()} aria-label="Close">×</button>
-        <div style={{ minWidth: 0 }}><CategoryTile category={item.category} brand={item.brand} large muted={!item.in_stock} /></div>
+        <div style={{ minWidth: 0 }}><ProductGallery item={item} muted={!item.in_stock} /></div>
         <div style={{ display: "flex", flexDirection: "column", gap: "0.875rem", minWidth: 0 }}>
           <span className={s.storeChip} style={{ fontFamily: "var(--font-accent)", fontWeight: 700, fontSize: "0.8125rem", letterSpacing: ".12em", textTransform: "uppercase", background: "var(--dz-pink-200)", padding: "0.125rem 0.625rem", border: "2px solid var(--dz-ink)" }}>{CATEGORIES.find((c) => c.key === item.category)?.label}</span>
           <h2 id="sh-title" style={{ margin: 0, paddingRight: "2.75rem", fontSize: "clamp(1.2rem,2.4vw,1.5rem)", fontWeight: 600, lineHeight: 1.3 }}>{item.name}</h2>

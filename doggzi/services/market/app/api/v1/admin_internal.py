@@ -13,11 +13,11 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ...core import cache, notify
+from ...core import cache, media, notify
 from ...core.config import get_settings
 from ...core.time import utcnow
 from ...db import get_db
-from ...models import Listing, Order, Product, ProductRequest, SubOrder, SubOrderItem, Vendor, VendorMember
+from ...models import Listing, ListingImage, Order, Product, ProductRequest, SubOrder, SubOrderItem, Vendor, VendorMember
 from .logic import aware, reserved_qty
 from .orders import finalize_paid
 from .vendor import sweep_missed
@@ -284,8 +284,11 @@ def add_product(body: ProductIn, db: Session = Depends(get_db)) -> dict:
 def approvals(db: Session = Depends(get_db)) -> dict:
     photos = db.scalars(select(Listing).where(Listing.photo_status == "pending").order_by(Listing.updated_at)).all()
     reqs = db.scalars(select(ProductRequest).where(ProductRequest.status == "pending").order_by(ProductRequest.created_at)).all()
+    images = db.scalars(select(ListingImage).join(ListingImage.listing).where(ListingImage.status == "pending").order_by(ListingImage.created_at)).all()
     vendors = {v.id: v.name for v in db.scalars(select(Vendor))}
     return {
+        "listing_images": [{"id": str(i.id), "listing_id": str(i.listing_id), "sku": i.listing.sku, "product": i.listing.product.name, "vendor": i.listing.vendor.name,
+                            "url": i.url, "source": i.source, "at": aware(i.created_at).isoformat()} for i in images],
         "photos": [{"listing_id": str(x.id), "sku": x.sku, "product": x.product.name, "vendor": x.vendor.name, "meta": x.photo_meta, "at": aware(x.updated_at).isoformat()} for x in photos],
         "requests": [{"id": str(r.id), "name": r.name, "brand": r.brand, "category": r.category, "price_paise": r.price_paise, "vendor": vendors.get(r.vendor_id), "at": aware(r.created_at).isoformat()} for r in reqs],
     }
@@ -293,6 +296,51 @@ def approvals(db: Session = Depends(get_db)) -> dict:
 
 class Decision(BaseModel):
     approve: bool
+
+
+@router.post("/listing-images/{image_id}/decide", summary="Approve/reject a real listing photo")
+def decide_listing_image(image_id: uuid.UUID, body: Decision, db: Session = Depends(get_db)) -> dict:
+    img = db.get(ListingImage, image_id)
+    if not img or img.status != "pending":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No photo waiting for this listing")
+    img.status = "approved" if body.approve else "rejected"
+    db.commit()
+    _bust()
+    return {"id": str(img.id), "sku": img.listing.sku, "status": img.status}
+
+
+class BarcodeImportIn(BaseModel):
+    product_id: uuid.UUID
+    barcode: str = Field(min_length=6, max_length=14)
+
+
+@router.post("/catalog/import-barcode", summary="Pull a licensed photo for a product from Open Pet Food Facts, onto every one of its listings")
+def import_barcode(body: BarcodeImportIn, db: Session = Depends(get_db)) -> dict:
+    p = db.get(Product, body.product_id)
+    if not p:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
+    p.barcode = body.barcode
+    found = media.fetch_barcode_image(body.barcode)
+    if not found:
+        db.commit()
+        return {"name": p.name, "status": "no_match"}
+    data, licence, attribution = found
+    listings = db.scalars(select(Listing).where(Listing.product_id == p.id)).all()
+    for x in listings:
+        if any(i.source == "open_pet_food_facts" for i in x.images):
+            continue  # already imported for this listing
+        url = media.process_and_save(data, x.id)
+        db.add(ListingImage(listing_id=x.id, url=url, sort_order=0, source="open_pet_food_facts", status="approved", licence=licence, attribution=attribution))
+    db.commit()
+    _bust()
+    return {"name": p.name, "status": "imported", "listings": len(listings)}
+
+
+@router.get("/catalog/missing-images", summary="Listings with no approved photo yet (vendor photos still needed)")
+def missing_images(db: Session = Depends(get_db)) -> dict:
+    rows = db.scalars(select(Listing).join(Listing.product).order_by(Product.popularity_rank)).all()
+    missing = [x for x in rows if not any(i.status == "approved" for i in x.images)]
+    return {"count": len(missing), "listings": [{"sku": x.sku, "product": x.product.name, "vendor": x.vendor.name, "barcode": x.product.barcode} for x in missing]}
 
 
 @router.post("/listings/{lid}/photo")

@@ -21,12 +21,12 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ...core import cache, notify
+from ...core import cache, media, notify
 from ...core.config import get_settings
 from ...core.console import ConsoleUser, require_roles
 from ...core.time import utcnow
 from ...db import get_db
-from ...models import Listing, Order, Product, ProductRequest, SubOrder, Vendor, VendorMember
+from ...models import Listing, ListingImage, Order, Product, ProductRequest, SubOrder, Vendor, VendorMember
 from .logic import aware
 
 router = APIRouter(prefix="/vendor", tags=["vendor panel"])
@@ -260,6 +260,16 @@ def delivered(sid: uuid.UUID, body: DeliveredIn, m: Me = Depends(me), db: Sessio
 
 
 # ---------- listings ----------
+class ListingImageOut(BaseModel):
+    id: uuid.UUID
+    url: str
+    sort_order: int
+    source: str
+    status: str
+    licence: str | None
+    attribution: str | None
+
+
 class ListingOut(BaseModel):
     id: uuid.UUID
     sku: str
@@ -274,6 +284,7 @@ class ListingOut(BaseModel):
     is_active: bool
     photo_status: str
     photo_url: str | None
+    images: list[ListingImageOut] = []
 
 
 class ListingIn(BaseModel):
@@ -298,8 +309,10 @@ class ListingPatch(BaseModel):
 
 def _l(x: Listing) -> ListingOut:
     p = x.product
+    images = [ListingImageOut(id=i.id, url=i.url, sort_order=i.sort_order, source=i.source, status=i.status, licence=i.licence, attribution=i.attribution)
+              for i in sorted(x.images, key=lambda i: i.sort_order)]
     return ListingOut(id=x.id, sku=x.sku, product_id=p.id, name=p.name, brand=p.brand, category=p.category, pet_types=list(p.pet_types or []), price_paise=x.price_paise,
-                      mrp_paise=x.mrp_paise, stock_qty=x.stock_qty, is_active=x.is_active, photo_status=x.photo_status, photo_url=x.photo_url)
+                      mrp_paise=x.mrp_paise, stock_qty=x.stock_qty, is_active=x.is_active, photo_status=x.photo_status, photo_url=x.photo_url, images=images)
 
 
 def _my_listing(db: Session, m: Me, lid: uuid.UUID) -> Listing:
@@ -363,6 +376,45 @@ async def listing_photo(lid: uuid.UUID, file: UploadFile = File(...), m: Me = De
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Upload a photo under 8 MB")
     x.photo_status, x.photo_meta = "pending", {"name": file.filename, "size": len(data), "at": utcnow().isoformat()}
     db.commit()
+    return _l(x)
+
+
+def _add_image(db: Session, x: Listing, data: bytes, source: str) -> ListingOut:
+    url = media.process_and_save(data, x.id)
+    next_sort = (max((i.sort_order for i in x.images), default=-1)) + 1
+    db.add(ListingImage(listing_id=x.id, url=url, sort_order=next_sort, source=source, status="pending"))
+    db.commit()
+    db.refresh(x)
+    return _l(x)
+
+
+@router.post("/listings/{lid}/images", response_model=ListingOut, status_code=status.HTTP_201_CREATED, summary="Upload a real photo (own photo); goes to Doggzi for approval")
+async def upload_image(lid: uuid.UUID, file: UploadFile = File(...), m: Me = Depends(me), db: Session = Depends(get_db)) -> ListingOut:
+    x = _my_listing(db, m, lid)
+    data = await file.read(media.MAX_BYTES + 1)
+    return _add_image(db, x, data, "upload")
+
+
+class ImageUrlIn(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/listings/{lid}/images/url", response_model=ListingOut, status_code=status.HTTP_201_CREATED, summary="Import a photo from a URL the vendor owns; goes to Doggzi for approval")
+def import_image_url(lid: uuid.UUID, body: ImageUrlIn, m: Me = Depends(me), db: Session = Depends(get_db)) -> ListingOut:
+    x = _my_listing(db, m, lid)
+    data = media.fetch_url(body.url)
+    return _add_image(db, x, data, "url_import")
+
+
+@router.delete("/listings/{lid}/images/{image_id}", response_model=ListingOut, summary="Remove one of my photos")
+def delete_image(lid: uuid.UUID, image_id: uuid.UUID, m: Me = Depends(me), db: Session = Depends(get_db)) -> ListingOut:
+    x = _my_listing(db, m, lid)
+    img = next((i for i in x.images if i.id == image_id), None)
+    if not img:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo not found")
+    db.delete(img)
+    db.commit()
+    db.refresh(x)
     return _l(x)
 
 

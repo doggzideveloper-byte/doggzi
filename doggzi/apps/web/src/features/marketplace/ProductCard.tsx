@@ -1,7 +1,7 @@
 import { memo, type MouseEvent } from "react";
 import { inrPaise } from "@/lib/format";
 import type { MListing } from "@/lib/api/market";
-import { CategoryTile } from "./CategoryTile";
+import { ProductImage } from "./ProductImage";
 import s from "./mk.module.css";
 
 interface Props {
@@ -20,7 +20,7 @@ export const ProductCard = memo(function ProductCard({ item, storeLine, inCart, 
   return (
     <article data-card="" className={`${s.card} dz-defer-card`}>
       <button type="button" className={s.cardOpen} aria-label={`View ${item.name}`} onClick={(e) => onOpen(item, e.currentTarget)}>
-        <CategoryTile category={item.category} brand={item.brand} muted={out} />
+        <ProductImage item={item} size={320} muted={out} />
       </button>
       <h3 className={s.cardName}>{item.name}</h3>
       <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>

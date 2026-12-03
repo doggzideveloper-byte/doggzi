@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { Loading, Skeleton } from "@/design-system/components";
+import { CouponField, Loading, Skeleton, UseMyLocationButton, type AppliedCoupon } from "@/design-system/components";
 import { css } from "@/design-system/motion";
 import { PRICE_NOTE, SERVICEABLE_PINCODES } from "@/content/services";
+import { skuForScene } from "@/content/illustrations";
 import { track } from "@/lib/analytics";
+import { addrText, cityFor } from "@/lib/address";
 import { ApiError, isUnreachable } from "@/lib/api/client";
 import { auth } from "@/lib/api/auth";
 import { booking, type Address } from "@/lib/api/booking";
@@ -13,15 +15,13 @@ import { isReduced } from "@/lib/reducedMotion";
 import { addressesStore, sessionStore, useSession } from "@/lib/session";
 import { createStore } from "@/lib/store";
 import { useSlots, type Item } from "./data";
+import { ServiceIllustration } from "./ServiceIllustration";
 import s from "./sv.module.css";
 
 const STEPS = ["cart", "slot", "address", "verify", "review", "done"] as const;
 type Step = (typeof STEPS)[number];
 const TITLES: Record<Step, string> = { cart: "Your cart", slot: "Pick a slot", address: "Where should we come?", verify: "Verify your phone", review: "Review & request", done: "Requested!" };
 const demoBookings = createStore<unknown[]>("dz.bookings.demo", []);
-
-const cityFor = (pin: string) => (pin.startsWith("122") ? "Gurgaon" : pin.startsWith("201") ? "Noida" : pin.startsWith("110") ? "Delhi" : "Delhi NCR");
-const addrText = (a: Address) => [a.line1, a.line2, a.landmark && `Near ${a.landmark}`, a.pincode].filter(Boolean).join(", ");
 const jwtLive = (t: string) => {
   try {
     return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp * 1000 > Date.now() + 60_000;
@@ -53,6 +53,8 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
   const [addr, setAddr] = useState<Address | null>(null);
   const [af, setAf] = useState({ line1: "", area: "", pin: "", landmark: "" });
   const [afErr, setAfErr] = useState<string | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [phone, setPhone] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [devCode, setDevCode] = useState("");
@@ -71,6 +73,7 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
   const slots = useSlots(date, local);
 
   const total = items.reduce((t, i) => t + (i.price_paise || 0), 0);
+  const payable = Math.max(0, total - (coupon?.discountPaise || 0));
   const dates = Array.from({ length: 14 }, (_, i) => {
     const d = new Date(Date.now() + i * 86400000);
     return { k: istYmd(d), wd: i === 0 ? "Today" : istDate(d, { weekday: "short" }), day: istDate(d, { day: "numeric" }), mon: istDate(d, { month: "short" }) };
@@ -94,7 +97,7 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
   useEffect(() => {
     const el = totalEl.current;
     if (!el) return void (shown.current = null);
-    const to = total;
+    const to = payable;
     if (shown.current == null || isReduced()) {
       shown.current = to;
       el.textContent = inrPaise(to);
@@ -110,7 +113,7 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
     };
     totRaf.current = requestAnimationFrame(stepFn);
     return () => cancelAnimationFrame(totRaf.current);
-  }, [total, step]);
+  }, [payable, step]);
 
   useEffect(() => {
     if (step === "done" && stamp.current && !isReduced())
@@ -135,7 +138,7 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
     if (!af.line1.trim() || !af.area.trim()) return setAfErr("Add your house/flat and area.");
     if (!/^\d{6}$/.test(af.pin)) return setAfErr("Enter a 6-digit pincode.");
     if (!SERVICEABLE_PINCODES.includes(af.pin)) return setAfErr("We don’t come to this pincode yet. Ask us on WhatsApp.");
-    const a: Address = { line1: af.line1.trim(), line2: af.area.trim(), landmark: af.landmark.trim() || undefined, city: cityFor(af.pin), pincode: af.pin };
+    const a: Address = { line1: af.line1.trim(), line2: af.area.trim(), landmark: af.landmark.trim() || undefined, city: cityFor(af.pin), pincode: af.pin, lat: coords?.lat, lng: coords?.lng };
     const list = [...addrs, a];
     addressesStore.set(list);
     setAddrs(list);
@@ -208,7 +211,7 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
     setBusy(true);
     try {
       const petId = await ensurePetId();
-      const b = await booking.create(sessionStore.get()!.token, { pet_id: petId, slot_id: slot!.id, item_slugs: items.map((i) => i.slug), address: addr!, client_total_paise: total });
+      const b = await booking.create(sessionStore.get()!.token, { pet_id: petId, slot_id: slot!.id, item_slugs: items.map((i) => i.slug), address: addr!, coupon_code: coupon?.code, client_total_paise: total });
       setServerTotal(b.total_paise);
       track("booking_requested", { items: items.length, booking_id: b.id });
       onBooked();
@@ -292,6 +295,9 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
               <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "0.625rem" }}>
                 {items.map((i) => (
                   <li key={i.slug} className={s.cartItem} onPointerDown={onDown(i.slug)} onPointerMove={onMove(i.slug)} onPointerUp={onUp(i.slug)} onPointerCancel={onUp(i.slug)}>
+                    <span aria-hidden="true" style={{ flex: "none", width: "2.75rem", height: "2.75rem", borderRadius: "var(--r-sm)", overflow: "hidden", background: "var(--dz-paper)", border: "2px solid var(--dz-ink)" }}>
+                      <ServiceIllustration sku={skuForScene(i.scene)} petType={pet.type} label={i.name} />
+                    </span>
                     <span style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: "0.9375rem", lineHeight: 1.35 }}>{i.name}</span>
                     <span style={{ fontFamily: "var(--font-accent)", fontWeight: 700, fontSize: "1.125rem", whiteSpace: "nowrap" }}>{inrPaise(i.price_paise || 0)}</span>
                     <button type="button" className={s.x} onClick={() => onRemove(i.slug)} aria-label={`Remove ${i.name}`}>×</button>
@@ -335,6 +341,11 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
               ))}
               <form onSubmit={saveAddr} noValidate className={s.addrForm}>
                 <span style={{ fontWeight: 600 }}>{addrs.length ? "Or add a new address" : "Add your address"}</span>
+                <UseMyLocationButton onFound={(r) => {
+                  setAf((prev) => ({ ...prev, pin: r.pincode || prev.pin, area: r.area || prev.area }));
+                  setCoords({ lat: r.lat, lng: r.lng });
+                  setAfErr(r.pincode && !r.serviceable ? r.serviceableMessage || "We don’t come to this pincode yet." : null);
+                }} />
                 <label className={s.fl}>House / flat<input className={s.in} value={af.line1} autoComplete="address-line1" onChange={(e) => { setAf({ ...af, line1: e.target.value }); setAfErr(null); }} /></label>
                 <label className={s.fl}>Area / sector<input className={s.in} value={af.area} autoComplete="address-line2" onChange={(e) => { setAf({ ...af, area: e.target.value }); setAfErr(null); }} /></label>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.625rem" }}>
@@ -378,6 +389,12 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
                   ["Phone", sessionStore.get()?.user.phone || "—"],
                 ].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
               </dl>
+              {!local && (
+                <div style={{ marginTop: "0.875rem" }}>
+                  <CouponField scope="services" subtotalPaise={total} token={sessionStore.get()?.token ?? null} applied={coupon} onApplied={setCoupon} />
+                </div>
+              )}
+              {coupon && <p style={{ margin: "0.625rem 0 0", fontSize: "0.9375rem", fontWeight: 600 }}>Payable: {inrPaise(payable)} <span style={{ fontWeight: 500, color: "var(--ink-75)" }}>(was {inrPaise(total)})</span></p>}
               {reqErr && <p role="alert" className={s.err} style={{ marginTop: "0.75rem" }}>{reqErr}</p>}
               <p style={{ margin: "0.875rem 0 0", fontSize: "0.8125rem", lineHeight: 1.5, color: "var(--ink-75)" }}>No online payment. Payment is collected after the service (to be confirmed). {PRICE_NOTE}</p>
             </>

@@ -1,4 +1,5 @@
 import os
+import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -8,6 +9,7 @@ os.environ.setdefault("PAYMENTS_MODE", "mock")
 os.environ["NOTIFICATION_URL"] = ""
 os.environ["SESSION_REDIS_URL"] = ""
 os.environ["INTERNAL_TOKEN"] = "test-internal"
+os.environ.setdefault("MEDIA_DIR", os.path.join(tempfile.gettempdir(), "doggzi_test_media"))
 
 import jwt  # noqa: E402
 import pytest  # noqa: E402

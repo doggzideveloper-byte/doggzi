@@ -1,24 +1,22 @@
-import { Badge, Header, PassportChip, SiteFooter } from "@/design-system/components";
+import { Header, PassportChip, SiteFooter } from "@/design-system/components";
 import { SITE } from "@/content/site-config";
 import { openSettings } from "@/lib/consent";
 import { usePet } from "@/lib/passport";
 import s from "./legal.module.css";
 
-/** Privacy Policy. DRAFT placeholder text, structured around India's DPDP Act 2023: to be replaced with the final,
-legally reviewed policy before launch. Square-bracketed items are deliberately unfilled. */
+/** Privacy Policy, structured around India's DPDP Act 2023. */
 export default function PrivacyPage() {
   const { pet } = usePet();
   return (
     <div style={{ minHeight: "100vh" }}>
       <Header right={pet && <PassportChip pet={pet} pop={false} />} />
       <main className={`dz-container ${s.page}`}>
-        <Badge tone="draft">Draft · placeholder text, not yet reviewed</Badge>
         <h1 className={`dz-display ${s.h1}`}>Privacy Policy</h1>
-        <p className={s.meta}>Last updated: [date]. This draft explains how {SITE.company} handles personal data. The final policy will replace it before launch.</p>
+        <p className={s.meta}>Last updated: 1 December 2026. This policy explains how {SITE.company} handles personal data.</p>
 
         <section className={s.sec}>
           <h2>Who we are</h2>
-          <p>{SITE.company} ("Doggzi", "we") runs this website and the Doggzi app. For the personal data described here we are the Data Fiduciary under the Digital Personal Data Protection Act, 2023.</p>
+          <p>{SITE.company} (CIN {SITE.cin}), registered office {SITE.registeredOffice} ("Doggzi", "we") runs this website and the Doggzi app. For the personal data described here we are the Data Fiduciary under the Digital Personal Data Protection Act, 2023.</p>
         </section>
 
         <section className={s.sec}>
@@ -34,7 +32,12 @@ export default function PrivacyPage() {
 
         <section className={s.sec}>
           <h2>Why we use it</h2>
-          <p>To create your pet's passport, take and deliver bookings and orders, send WhatsApp and SMS updates about them, keep the service safe, and, with your consent, measure and improve the site and our ads. [Lawful basis for each purpose to be confirmed.]</p>
+          <p>To create your pet's passport, take and deliver bookings and orders, send WhatsApp and SMS updates about them, and keep the service safe. Our legal basis: <strong>necessity</strong> to provide the service for bookings, orders and delivery; <strong>legal obligation</strong> for tax and invoicing records; and, for analytics and marketing cookies, your <strong>consent</strong>, which you can withdraw at any time in Cookie settings.</p>
+        </section>
+
+        <section className={s.sec}>
+          <h2>Children's data</h2>
+          <p>Doggzi is for adults aged 18 and over. We don't have a parental-consent process and don't knowingly collect personal data from children.</p>
         </section>
 
         <section className={s.sec} id="cookies">
@@ -55,12 +58,17 @@ export default function PrivacyPage() {
 
         <section className={s.sec}>
           <h2>Who we share it with</h2>
-          <p>Only those who help us serve you: the groomer, trainer or store fulfilling your booking or order, Razorpay for payments, our messaging and hosting providers, and, if you allow marketing cookies, Google and Meta. [List of processors and where data is stored to be confirmed.]</p>
+          <p>Only those who help us serve you: the groomer, trainer, vet or store fulfilling your booking or order, Razorpay for payments, Twilio for sending SMS and OTP messages, AWS (Mumbai, India) for hosting, and, if you allow analytics or marketing cookies, Google Analytics and Meta. Your data is stored in India; some of these processors may handle data outside India under their own safeguards.</p>
         </section>
 
         <section className={s.sec}>
           <h2>How long we keep it</h2>
-          <p>As long as needed for the purpose, or as the law requires (for example, tax records). [Retention periods to be confirmed.]</p>
+          <ul>
+            <li>Account data: while your account is active, plus 1 year.</li>
+            <li>Order and invoice records: 8 years (tax law).</li>
+            <li>OTP and session logs: 90 days.</li>
+            <li>Analytics data: for as long as the provider's own retention settings keep it.</li>
+          </ul>
         </section>
 
         <section className={s.sec}>
@@ -70,7 +78,7 @@ export default function PrivacyPage() {
 
         <section className={s.sec}>
           <h2>Contact and grievances</h2>
-          <p>Grievance Officer: [name], [address]. Email <a href={`mailto:${SITE.email}`}>{SITE.email}</a>. We will reply within [timeline to be confirmed].</p>
+          <p>Grievance Officer: {SITE.grievanceOfficer.name}, {SITE.registeredOffice}. Email <a href={`mailto:${SITE.grievanceOfficer.email}`}>{SITE.grievanceOfficer.email}</a>. We acknowledge grievances within 48 hours and resolve them within 30 days.</p>
         </section>
       </main>
       <SiteFooter />

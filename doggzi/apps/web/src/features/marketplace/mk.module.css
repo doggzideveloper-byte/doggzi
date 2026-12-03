@@ -3,7 +3,7 @@
 .wrap { max-width: var(--container); margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); }
 .hero { background: var(--section-market); border-bottom: var(--stroke); }
 .heroGrid { padding-top: clamp(1.75rem, 5vw, 4rem); padding-bottom: clamp(2.5rem, 6vw, 4.5rem); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26.25rem), 1fr)); gap: 2rem 3.5rem; align-items: center; }
-.h1 { font-size: calc(clamp(2.5rem, 6.4vw, 4.6rem) * var(--h1-scale)); line-height: 1.02; }
+.h1 { font-size: clamp(2.5rem, 6.4vw, 4.6rem); line-height: 1.02; }
 .nameTag { display: inline-block; background: var(--dz-paper); border: var(--stroke); border-radius: 0.875rem; padding: 0 .16em; box-shadow: var(--shadow-sticker); transform: rotate(-2deg); }
 .search { width: 100%; max-width: 32.5rem; display: flex; align-items: center; height: 3.5rem; background: var(--dz-paper); border: var(--stroke); border-radius: var(--r-pill); box-shadow: var(--shadow-sticker); overflow: hidden; }
 .search:focus-within { outline: 3px solid var(--dz-ink); outline-offset: 3px; }
@@ -50,6 +50,25 @@
 .cartPill:hover { transform: translateY(-2px); box-shadow: var(--shadow-sticker-hover); }
 .cartIcon { position: relative; width: 2.5rem; height: 2.5rem; border-radius: 62.4375rem; background: var(--dz-pink); border: 2px solid var(--dz-ink); display: flex; align-items: center; justify-content: center; }
 .cartCount { position: absolute; top: -0.5rem; right: -0.5rem; min-width: 1.375rem; height: 1.375rem; padding: 0 0.3125rem; border-radius: 62.4375rem; background: var(--dz-orange); color: var(--dz-paper); border: 2px solid var(--dz-ink); font: 700 0.75rem/1.125rem var(--font-body); text-align: center; }
+
+/* Real product photos: fixed 1:1 frame, object-fit: contain, paper background + padding so
+   photos never crop/stretch/overlap; the same frame wraps the CategoryTile fallback so every
+   card in a grid ends up the same height whether it has a real photo or not. */
+.photoFrame { position: relative; width: 100%; aspect-ratio: 1 / 1; background: var(--dz-paper); border: 2px solid var(--dz-ink); border-radius: var(--r-md); overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 0.625rem; }
+.photoFrame[data-large] { padding: 1.25rem; }
+.photoFrame img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; display: block; transition: opacity var(--dur-fast); }
+.photoFrame .tile { border: 0; background: transparent; }
+
+/* Product-detail gallery */
+.galMain { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; aspect-ratio: 1 / 1; background: var(--dz-paper); border: 2px solid var(--dz-ink); border-radius: var(--r-md); outline: none; }
+.galMain:focus-visible { outline: 3px solid var(--dz-orange); outline-offset: 2px; }
+.galSlide { flex: 0 0 100%; width: 100%; height: 100%; object-fit: contain; scroll-snap-align: start; padding: 1.25rem; box-sizing: border-box; }
+.galArrow { position: absolute; top: 50%; transform: translateY(-50%); width: 2.5rem; height: 2.5rem; border-radius: 62.4375rem; border: var(--stroke); background: var(--dz-paper); font-size: 1.25rem; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-sticker); }
+.galArrow:hover { transform: translateY(-50%) translateY(-2px); }
+.galThumbs { display: flex; gap: 0.5rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 0.25rem; }
+.galThumb { flex: none; width: 3.5rem; height: 3.5rem; padding: 0.25rem; border: 2px solid var(--dz-ink); border-radius: var(--r-sm); background: var(--dz-paper); cursor: pointer; scroll-snap-align: start; }
+.galThumb[aria-selected="true"] { box-shadow: 0 0 0 2px var(--dz-pink) inset; background: var(--dz-pink-200); }
+.galThumb img { width: 100%; height: 100%; object-fit: contain; }
 
 /* Tile + card */
 .tile { position: relative; width: 100%; aspect-ratio: 6 / 5; background: var(--dz-pink-200); border: 2px solid var(--dz-ink); border-radius: var(--r-md); overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { AppDownload, Badge, ButtonA, FAQ, Header, PassportChip, PetAvatar, SiteFooter, Sweep, Testimonials, useSectionReveals, useToast } from "@/design-system/components";
 import { css, ms } from "@/design-system/motion";
 import { FRESH_FOOD } from "@/content/fresh-food";
@@ -7,7 +7,7 @@ import { track } from "@/lib/analytics";
 import { isUnreachable } from "@/lib/api/client";
 import { petProfile } from "@/lib/api/petProfile";
 import { useDevice, useNarrow } from "@/lib/device";
-import { passportStore, useFrom, usePet } from "@/lib/passport";
+import { passportStore, useFrom, usePetOrDefault } from "@/lib/passport";
 import { isReduced, useReduced } from "@/lib/reducedMotion";
 import { useTweaks } from "@/lib/tweaks";
 import { Hero } from "./Hero";
@@ -21,7 +21,7 @@ import s from "./ff.module.css";
 
 /** Page 3 (/fresh-food): makes the parent want fresh food, then sends them to the app (ordering happens there). */
 export default function FreshFoodPage() {
-  const { pet, isDemo } = usePet();
+  const { pet, hasPet, isDemo } = usePetOrDefault();
   const tweaks = useTweaks();
   const reduced = useReduced();
   const dev = useDevice();
@@ -72,12 +72,10 @@ export default function FreshFoodPage() {
     if (!isReduced()) bar.current.animate([{ rotate: "0deg" }, { rotate: "-1.6deg", offset: 0.25 }, { rotate: "1.2deg", offset: 0.5 }, { rotate: "-0.6deg", offset: 0.75 }, { rotate: "0deg" }], { duration: 520, delay: 400, easing: "ease-in-out" });
   }, [barShow]);
 
-  if (!pet) return <Navigate to="/" replace />;
-
   const notify = async () => {
     track("fresh_food_notify", {});
     setNotifiedLocal(true);
-    if (isDemo) return;
+    if (isDemo || !hasPet) return;
     passportStore.set((p) => (p ? { ...p, notify_fresh_food: true } : p));
     const cur = passportStore.get();
     if (cur?.pet_id && cur.guest_token)
@@ -89,7 +87,7 @@ export default function FreshFoodPage() {
   return (
     <div ref={root} className={`${s.root} ${narrow ? s.narrow : ""}`}>
       <div ref={overlay} aria-hidden="true" className={s.overlay} />
-      <Header right={<PassportChip pet={pet} pop={false} />} />
+      <Header right={hasPet ? <PassportChip pet={pet} pop={false} /> : undefined} />
       <main>
         <Hero ref={heroRef} pet={pet} soon={soon} notified={notified} onNotify={notify} visible={heroVis} />
 

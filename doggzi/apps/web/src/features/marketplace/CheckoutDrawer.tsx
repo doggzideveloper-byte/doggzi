@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Link } from "react-router-dom";
 import { DELIVERY_ESTIMATE } from "@/content/marketplace";
+import { CouponField, UseMyLocationButton, type AppliedCoupon } from "@/design-system/components";
 import { css } from "@/design-system/motion";
 import { track } from "@/lib/analytics";
+import { addrText, cityFor } from "@/lib/address";
 import { ApiError, isUnreachable } from "@/lib/api/client";
 import { auth } from "@/lib/api/auth";
 import { market, type MAddress, type MListing, type MOrder, type MVendor } from "@/lib/api/market";
@@ -18,9 +20,6 @@ type Step = (typeof STEPS)[number];
 const TITLES: Record<Step, string> = { cart: "Your cart", address: "Deliver to", verify: "Verify your phone", pay: "Review & pay", done: "Order placed" };
 export const TRACK = ["Placed", "Accepted", "Packed", "Out for delivery", "Delivered"];
 const TRACK_STATUS = ["placed", "accepted", "packed", "out_for_delivery", "delivered"];
-
-const cityFor = (pin: string) => (pin.startsWith("122") ? "Gurgaon" : pin.startsWith("201") ? "Noida" : pin.startsWith("110") ? "Delhi" : "Delhi NCR");
-const addrText = (a: MAddress) => [a.line1, a.line2, a.pincode].filter(Boolean).join(", ");
 const jwtLive = (t: string) => {
   try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp * 1000 > Date.now() + 60_000; } catch { return false; }
 };
@@ -48,6 +47,8 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
   const [addr, setAddr] = useState<MAddress | null>(null);
   const [af, setAf] = useState({ line1: "", area: "", pin: "" });
   const [afErr, setAfErr] = useState<string | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [phone, setPhone] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [devCode, setDevCode] = useState("");
@@ -73,6 +74,7 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
     g.sub += item.price_paise * l.qty;
   });
   const total = groups.reduce((t, g) => t + g.sub + g.fee, 0);
+  const payable = Math.max(0, total - (coupon?.discountPaise || 0));
   const count = lines.reduce((t, l) => t + l.qty, 0);
   const blocked = addr ? groups.filter((g) => !g.vendor.serviceable_pincodes.includes(addr.pincode)) : [];
 
@@ -94,21 +96,21 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
     const el = totalEl.current;
     if (!el) return void (shown.current = null);
     if (shown.current == null || isReduced()) {
-      shown.current = total;
-      el.textContent = inrPaise(total);
+      shown.current = payable;
+      el.textContent = inrPaise(payable);
       return;
     }
     const from = shown.current, t0 = performance.now();
     let raf = 0;
     const tick = (now: number) => {
-      const t = Math.min(1, (now - t0) / 600), v = Math.round(from + (total - from) * (1 - Math.pow(1 - t, 3)));
+      const t = Math.min(1, (now - t0) / 600), v = Math.round(from + (payable - from) * (1 - Math.pow(1 - t, 3)));
       el.textContent = inrPaise(v);
       shown.current = v;
       if (t < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [total, step]);
+  }, [payable, step]);
 
   useEffect(() => {
     if (step === "done" && stamp.current && !isReduced())
@@ -131,7 +133,7 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
     e.preventDefault();
     if (!af.line1.trim() || !af.area.trim()) return setAfErr("Add your house/flat and area.");
     if (!/^\d{6}$/.test(af.pin)) return setAfErr("Enter a 6-digit pincode.");
-    const a: MAddress = { line1: af.line1.trim(), line2: af.area.trim(), city: cityFor(af.pin), pincode: af.pin };
+    const a: MAddress = { line1: af.line1.trim(), line2: af.area.trim(), city: cityFor(af.pin), pincode: af.pin, lat: coords?.lat, lng: coords?.lng };
     const list = [...addrs, a];
     addressesStore.set(list);
     setAddrs(list);
@@ -185,7 +187,7 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
       await new Promise((r) => setTimeout(r, isReduced() ? 0 : 900));
       const id = crypto.randomUUID?.() || String(Date.now());
       const o: MOrder = {
-        id, status: "paid", total_paise: total, address: addr as unknown as Record<string, string>, created_at: new Date().toISOString(), lines: [],
+        id, status: "paid", total_paise: total, discount_paise: 0, coupon_code: null, address: addr as unknown as Record<string, string>, created_at: new Date().toISOString(), lines: [],
         sub_orders: groups.map((g) => ({ id: `${id}-${g.vendor.id}`, vendor: g.vendor, subtotal_paise: g.sub, delivery_fee_paise: g.fee, status: "placed", sla_due_at: null, items: g.lines.map((l) => ({ sku: l.item.sku, name: l.item.name, qty: l.qty, price_paise_at_order: l.item.price_paise })) })),
       };
       demoOrders.set((l) => [...l, o]);
@@ -197,7 +199,7 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
     }
     try {
       const token = sessionStore.get()!.token;
-      const created = await market.createOrder(token, { address: addr!, lines: lines.map((l) => ({ listing_id: l.listing_id, qty: l.qty })), client_total_paise: total, pet: { name: pet.name, type: pet.type, breed: pet.breed || null } });
+      const created = await market.createOrder(token, { address: addr!, lines: lines.map((l) => ({ listing_id: l.listing_id, qty: l.qty })), coupon_code: coupon?.code, client_total_paise: total, pet: { name: pet.name, type: pet.type, breed: pet.breed || null } });
       // Mock mode: confirm the payment ourselves. With Razorpay keys this becomes Checkout + webhook.
       const paid = created.payment.mode === "mock" ? await market.payMock(token, created.order.id, cartId()) : created.order;
       track("market_order_paid", { stores: paid.sub_orders.length, order_id: paid.id });
@@ -225,7 +227,7 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
     cart: { label: "Checkout →", dis: !count, fn: next },
     address: { label: "Continue →", dis: !addr || blocked.length > 0 || !count, fn: next },
     verify: otpSent ? { label: busy ? "Checking…" : "Verify →", dis: otp.length !== 6 || busy, fn: verify } : { label: busy ? "Sending…" : "Send code", dis: !/^[6-9]\d{9}$/.test(digits) || busy, fn: sendOtp },
-    pay: { label: busy ? "Confirming payment…" : `Pay ${inrPaise(total)} (test mode)`, dis: busy || !count, fn: pay },
+    pay: { label: busy ? "Confirming payment…" : `Pay ${inrPaise(payable)} (test mode)`, dis: busy || !count, fn: pay },
     done: { label: "Keep shopping", dis: false, fn: close },
   }[step];
 
@@ -328,6 +330,11 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
               {payErr && <p role="alert" className={s.err}>{payErr}</p>}
               <form onSubmit={saveAddr} noValidate className={s.form}>
                 <span style={{ fontWeight: 600 }}>{addrs.length ? "Or add a new address" : "Add your address"}</span>
+                <UseMyLocationButton onFound={(r) => {
+                  setAf((prev) => ({ ...prev, pin: r.pincode || prev.pin, area: r.area || prev.area }));
+                  setCoords({ lat: r.lat, lng: r.lng });
+                  setAfErr(r.pincode && !r.serviceable ? r.serviceableMessage || "We don’t come to this pincode yet." : null);
+                }} />
                 <label className={s.fl}>House / flat<input className={s.in} value={af.line1} autoComplete="address-line1" onChange={(e) => { setAf({ ...af, line1: e.target.value }); setAfErr(null); }} /></label>
                 <label className={s.fl}>Area / sector<input className={s.in} value={af.area} autoComplete="address-line2" onChange={(e) => { setAf({ ...af, area: e.target.value }); setAfErr(null); }} /></label>
                 <label className={s.fl}>Pincode<input className={s.in} value={af.pin} inputMode="numeric" maxLength={6} autoComplete="postal-code" onChange={(e) => { setAf({ ...af, pin: e.target.value.replace(/\D/g, "").slice(0, 6) }); setAfErr(null); }} /></label>
@@ -365,6 +372,12 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
                   ["Estimate", DELIVERY_ESTIMATE],
                 ].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
               </dl>
+              {!local && (
+                <div style={{ marginTop: "0.875rem" }}>
+                  <CouponField scope="marketplace" subtotalPaise={total} token={sessionStore.get()?.token ?? null} applied={coupon} onApplied={setCoupon} />
+                </div>
+              )}
+              {coupon && <p style={{ margin: "0.625rem 0 0", fontSize: "0.9375rem", fontWeight: 600 }}>Payable: {inrPaise(payable)} <span style={{ fontWeight: 500, color: "var(--ink-75)" }}>(was {inrPaise(total)})</span></p>}
               {busy && <p role="status" className={s.note} style={{ marginTop: "0.875rem", fontSize: "0.875rem", fontWeight: 600 }}>Payment (test mode): confirming…</p>}
               {payErr && <p role="alert" className={s.err} style={{ marginTop: "0.75rem" }}>{payErr}</p>}
               <p style={{ margin: "0.875rem 0 0", fontSize: "0.8125rem", lineHeight: 1.5, color: "var(--ink-75)" }}>Test mode: no real payment is taken. The total is recomputed on the server and stock is reserved before payment. Razorpay will replace this step.</p>

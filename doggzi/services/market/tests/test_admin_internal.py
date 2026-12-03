@@ -153,7 +153,7 @@ def test_approvals_photo_and_product_request(ctx):
     assert c.post(f"{A}/listings/{lid}/photo", json={"approve": True}, headers=H).json()["photo_status"] == "approved"
     r = c.post(f"{A}/product-requests/{ap['requests'][0]['id']}", json={"approve": True}, headers=H).json()
     assert r["status"] == "approved" and r["product_id"]
-    assert c.get(f"{A}/approvals", headers=H).json() == {"photos": [], "requests": []}
+    assert c.get(f"{A}/approvals", headers=H).json() == {"photos": [], "requests": [], "listing_images": []}
 
 
 def test_stats_and_needs_ops(ctx):

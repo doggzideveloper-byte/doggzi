@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { Button, ButtonLink, Header, PetAvatar, PetsTrio, SiteFooter, useToast, type TrioParts } from "@/design-system/components";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { Button, ButtonLink, PetAvatar, PetsTrio, useToast, type TrioParts } from "@/design-system/components";
 import { css, keyframes, ms } from "@/design-system/motion";
 import { isUnreachable } from "@/lib/api/client";
 import { petProfile, type PetType } from "@/lib/api/petProfile";
-import { from, passportStore, usePassport, type Passport } from "@/lib/passport";
+import { passportStore, usePassport, type Passport } from "@/lib/passport";
 import { isReduced, useReduced } from "@/lib/reducedMotion";
 import { useTweaks } from "@/lib/tweaks";
 import { possessive } from "@/lib/format";
@@ -32,12 +31,13 @@ function Paw() {
   );
 }
 
-/** Page 1 (/): name, dog or cat, breed → a Doggzi Pet Passport in about 10 seconds. No login yet. */
-export function PassportPage() {
-  const nav = useNavigate();
+/**
+ * Landing page, lower section: name, dog or cat, breed → a Doggzi Pet Passport in about 10 seconds.
+ * No navigation on submit — it saves in place and the Choose section above personalises itself.
+ * `slotRef` is the header's passport-chip slot, used for the shared-element "fly" animation.
+ */
+export function PassportSection({ slotRef }: { slotRef: RefObject<HTMLDivElement> }) {
   const toast = useToast();
-  const [params] = useSearchParams();
-  const editing = params.get("edit") === "1";
   const saved = usePassport();
   const tweaks = useTweaks();
   const reduced = useReduced();
@@ -53,25 +53,20 @@ export function PassportPage() {
   const { list: breeds } = useBreeds(type);
 
   const cardRef = useRef<HTMLDivElement>(null);
-  const slotRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const stampRef = useRef<HTMLDivElement>(null);
   const wordRef = useRef<HTMLImageElement>(null);
   const trio = useRef<TrioParts | null>(null);
   const createReq = useRef<Promise<Partial<Passport>> | null>(null);
 
-  // Returning visitors skip straight to /choose; ?edit=1 reopens the form with their details.
+  // Pre-fill from an existing passport once on mount; otherwise seed from a forced Tweaks demo pet.
   useEffect(() => {
-    if (saved?.name && !editing && !approved) nav("/choose", { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => {
-    if (editing && saved?.name) {
+    if (saved?.name) {
       setName(saved.name);
       setType(saved.type);
       setBreed(saved.breed);
       setQ(saved.breed || "");
-    } else if (!saved && (tweaks.demoPet === "dog" || tweaks.demoPet === "cat")) {
+    } else if (tweaks.demoPet === "dog" || tweaks.demoPet === "cat") {
       const d = tweaks.demoPet === "dog" ? { n: "Bruno", b: "Labrador Retriever" } : { n: "Mishti", b: "Persian" };
       setName(d.n);
       setType(tweaks.demoPet);
@@ -79,7 +74,7 @@ export function PassportPage() {
       setQ(d.b);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing]);
+  }, []);
 
   useEffect(() => {
     if (wordRef.current && !isReduced()) wordRef.current.animate([{ transform: "scale(.6)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 520, easing: css.bouncy });
@@ -162,11 +157,11 @@ export function PassportPage() {
     return null;
   };
 
-  /** Create (or update, when editing) the pet on the server. Never blocks the animation. */
+  /** Create (or update, when a passport already exists) the pet on the server. Never blocks the animation. */
   const persist = (p: { name: string; type: PetType; breed: string }): Promise<Partial<Passport>> => {
     const breedId = breeds.find((b) => b.name === p.breed)?.id || null;
     const run = async (): Promise<Partial<Passport>> => {
-      if (editing && saved?.pet_id && saved.guest_token) {
+      if (saved?.pet_id && saved.guest_token) {
         await petProfile.update(saved.pet_id, saved.guest_token, { name: p.name, type: p.type, breed_id: breedId });
         return { pet_id: saved.pet_id, guest_token: saved.guest_token, breed_id: breedId };
       }
@@ -201,14 +196,14 @@ export function PassportPage() {
     setTimeout(() => fly({ name: finalName, type: type!, breed: finalBreed }), isReduced() ? 600 : 1150);
   };
 
-  // Shared-element passport (signature move 5): the card shrinks into the header chip slot, then we route.
+  // Shared-element passport (signature move 5): the card shrinks into the header chip slot, then we
+  // scroll back up to the (now personalised) Choose section instead of navigating anywhere.
   const fly = (p: { name: string; type: PetType; breed: string }) => {
     const done = async () => {
       const server = await (createReq.current ?? Promise.resolve({}));
-      const base = editing && saved ? saved : null;
-      passportStore.set({ ...(base || {}), ...p, ...server, created_at: base?.created_at || new Date().toISOString() } as Passport);
-      from.set(editing ? "edit" : "passport");
-      nav("/choose");
+      passportStore.set({ ...(saved || {}), ...p, ...server, created_at: saved?.created_at || new Date().toISOString() } as Passport);
+      setApproved(false);
+      window.scrollTo({ top: 0, behavior: isReduced() ? "auto" : "smooth" });
     };
     const card = cardRef.current, slot = slotRef.current;
     if (!card || !slot) return void done();
@@ -242,102 +237,102 @@ export function PassportPage() {
   const meta = typeLabel ? (breed ? `${typeLabel} · ${breed}` : typeLabel) : "Dog or cat · Breed";
   const letterAnim = reduced ? "dzFade 150ms both" : `dzLetter 360ms ${css.bouncy} both`;
   const showList = open && !!type;
+  const hasSaved = !!saved?.name;
 
   return (
-    <div style={{ minHeight: "100vh" }}>
-      <Header ref={slotRef} />
-      <main className={s.main}>
-        <section aria-label="Doggzi" className={s.hero}>
-          <img ref={wordRef} src="/brand/logo/doggzi-wordmark.svg" alt="Doggzi — Not just food. Their food." className={s.wordmark} width={520} height={169} />
-          <PetsTrio lineDraw onReady={onTrio} className={s.trio} />
-        </section>
+    <section id="passport" aria-label="Pet passport" data-ri="" className={s.main}>
+      <div className={s.hero}>
+        <p className={s.kicker}>{hasSaved ? "Your Pet Passport" : "Create your Pet Passport for personalised picks"}</p>
+        <img ref={wordRef} src="/brand/logo/doggzi-wordmark.svg" alt="Doggzi — Not just food. Their food." className={s.wordmark} width={520} height={169} />
+        <PetsTrio lineDraw onReady={onTrio} className={s.trio} />
+      </div>
 
-        <section aria-labelledby="dz-h1" className={s.formCol}>
-          <h1 id="dz-h1" className={`dz-display ${s.h1}`}>
-            {trimmed ? <>Let's make <span className={s.nameTag}>{possessive(trimmed)}</span> passport</> : "Let's make a pet passport"}
-          </h1>
+      <div className={s.formCol}>
+        <h1 id="dz-h1" className={`dz-display ${s.h1}`}>
+          {trimmed ? <>Let's make <span className={s.nameTag}>{possessive(trimmed)}</span> passport</> : "Let's make a pet passport"}
+        </h1>
 
-          <div ref={cardRef} className={s.card}>
-            <div className={s.cardBar}><span>Doggzi pet passport</span><span>Delhi NCR</span></div>
-            <div className={s.cardBody}>
-              <PetAvatar type={type} breed={breed} size={104} border={2.5} animate placeholder="?" />
-              <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "0.25rem" }}>
-                <span className={s.label}>Name</span>
-                <div aria-live="polite" className={s.petName}>
-                  {trimmed ? trimmed.toUpperCase().split("").map((l, i) => <span key={i} className={s.letter} style={{ animation: letterAnim }}>{l}</span>) : <span style={{ color: "var(--ink-25)" }}>Your pet</span>}
-                </div>
-                <span className={s.meta}>{meta}</span>
+        <div ref={cardRef} className={s.card}>
+          <div className={s.cardBar}><span>Doggzi pet passport</span><span>Delhi NCR</span></div>
+          <div className={s.cardBody}>
+            <PetAvatar type={type} breed={breed} size={104} border={2.5} animate placeholder="?" />
+            <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+              <span className={s.label}>Name</span>
+              <div aria-live="polite" className={s.petName}>
+                {trimmed ? trimmed.toUpperCase().split("").map((l, i) => <span key={i} className={s.letter} style={{ animation: letterAnim }}>{l}</span>) : <span style={{ color: "var(--ink-25)" }}>Your pet</span>}
               </div>
+              <span className={s.meta}>{meta}</span>
             </div>
-            {approved && (
-              <div ref={stampRef} aria-live="assertive" className={s.stamp}>
-                <div data-stamp="" className={s.stampInk}>Approved</div>
-                {Array.from({ length: 7 }, (_, i) => <span key={i} data-splat="" className={s.splat} />)}
-              </div>
+          </div>
+          {approved && (
+            <div ref={stampRef} aria-live="assertive" className={s.stamp}>
+              <div data-stamp="" className={s.stampInk}>Approved</div>
+              {Array.from({ length: 7 }, (_, i) => <span key={i} data-splat="" className={s.splat} />)}
+            </div>
+          )}
+        </div>
+
+        <form onSubmit={submit} noValidate className={s.form}>
+          <div className={s.field}>
+            <label htmlFor="dz-name" className={s.q}><span className={s.step}>Step 1</span>What's their name?</label>
+            <input id="dz-name" className={s.input} value={name} maxLength={24} autoComplete="off" placeholder="e.g. Bruno" aria-invalid={!!errors.name} aria-describedby="dz-name-err"
+              onChange={(e) => {
+                const v = e.target.value;
+                setName(v);
+                setErrors((er) => ({ ...er, name: v && !PARTIAL_RE.test(v) ? CHARS_MSG : null }));
+              }} />
+            {errors.name && <p id="dz-name-err" role="alert" className={s.err}>{errors.name}</p>}
+          </div>
+
+          <div role="radiogroup" aria-labelledby="dz-type-l" className={s.field}>
+            <div id="dz-type-l" className={s.q}><span className={s.step}>Step 2</span>Dog or cat?</div>
+            <div className={s.toggles}>
+              <button type="button" role="radio" aria-checked={type === "dog"} className={s.toggle} onClick={() => pickType("dog")}><span aria-hidden="true">🐶</span>Dog</button>
+              <button type="button" role="radio" aria-checked={type === "cat"} className={s.toggle} onClick={() => pickType("cat")}><span aria-hidden="true">🐱</span>Cat</button>
+            </div>
+            {errors.type && <p role="alert" className={s.err}>{errors.type}</p>}
+          </div>
+
+          <div className={s.field}>
+            <label htmlFor="dz-breed" className={s.q}>
+              <span className={s.step}>Step 3</span>Breed <span style={{ fontWeight: 400, fontSize: "0.9375rem", color: "rgba(20,18,16,.65)" }}>(optional)</span>
+            </label>
+            <input id="dz-breed" role="combobox" className={s.input} aria-expanded={showList} aria-controls="dz-breed-list" aria-autocomplete="list"
+              aria-activedescendant={showList && options[active] ? `dz-opt-${active}` : undefined}
+              value={q} disabled={!type} autoComplete="off"
+              placeholder={type ? (type === "dog" ? "Search — Labrador, Indie, Shih Tzu…" : "Search — Persian, Indie, Siamese…") : "Pick dog or cat first"}
+              onChange={(e) => {
+                const v = e.target.value;
+                setQ(v);
+                setOpen(true);
+                setActive(0);
+                setBreed(breeds.some((b) => b.name === v) ? v : null);
+              }}
+              onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={onKey} />
+            {showList && (
+              <ul id="dz-breed-list" role="listbox" ref={listRef} className={s.list}>
+                {options.map((o, i) => (
+                  <li key={o.name} id={`dz-opt-${i}`} role="option" aria-selected={i === active} className={`${s.opt} ${o.name === breed && i !== active ? s.optChosen : ""}`}
+                    onMouseDown={(e) => { e.preventDefault(); pick(o.name); }} onMouseEnter={() => setActive(i)}>
+                    <span>{o.name}</span>
+                    {o.pinned && <span className={s.popular}>Popular</span>}
+                  </li>
+                ))}
+                {options.length === 0 && <li style={{ padding: "0.75rem 0.875rem", fontSize: "0.9375rem", color: "rgba(20,18,16,.7)" }}>No match — we'll save it as Mixed / Not sure.</li>}
+              </ul>
             )}
           </div>
 
-          <form onSubmit={submit} noValidate className={s.form}>
-            <div className={s.field}>
-              <label htmlFor="dz-name" className={s.q}><span className={s.step}>Step 1</span>What's their name?</label>
-              <input id="dz-name" className={s.input} value={name} maxLength={24} autoComplete="off" placeholder="e.g. Bruno" aria-invalid={!!errors.name} aria-describedby="dz-name-err"
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setName(v);
-                  setErrors((er) => ({ ...er, name: v && !PARTIAL_RE.test(v) ? CHARS_MSG : null }));
-                }} />
-              {errors.name && <p id="dz-name-err" role="alert" className={s.err}>{errors.name}</p>}
-            </div>
-
-            <div role="radiogroup" aria-labelledby="dz-type-l" className={s.field}>
-              <div id="dz-type-l" className={s.q}><span className={s.step}>Step 2</span>Dog or cat?</div>
-              <div className={s.toggles}>
-                <button type="button" role="radio" aria-checked={type === "dog"} className={s.toggle} onClick={() => pickType("dog")}><span aria-hidden="true">🐶</span>Dog</button>
-                <button type="button" role="radio" aria-checked={type === "cat"} className={s.toggle} onClick={() => pickType("cat")}><span aria-hidden="true">🐱</span>Cat</button>
-              </div>
-              {errors.type && <p role="alert" className={s.err}>{errors.type}</p>}
-            </div>
-
-            <div className={s.field}>
-              <label htmlFor="dz-breed" className={s.q}>
-                <span className={s.step}>Step 3</span>Breed <span style={{ fontWeight: 400, fontSize: "0.9375rem", color: "rgba(20,18,16,.65)" }}>(optional)</span>
-              </label>
-              <input id="dz-breed" role="combobox" className={s.input} aria-expanded={showList} aria-controls="dz-breed-list" aria-autocomplete="list"
-                aria-activedescendant={showList && options[active] ? `dz-opt-${active}` : undefined}
-                value={q} disabled={!type} autoComplete="off"
-                placeholder={type ? (type === "dog" ? "Search — Labrador, Indie, Shih Tzu…" : "Search — Persian, Indie, Siamese…") : "Pick dog or cat first"}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setQ(v);
-                  setOpen(true);
-                  setActive(0);
-                  setBreed(breeds.some((b) => b.name === v) ? v : null);
-                }}
-                onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={onKey} />
-              {showList && (
-                <ul id="dz-breed-list" role="listbox" ref={listRef} className={s.list}>
-                  {options.map((o, i) => (
-                    <li key={o.name} id={`dz-opt-${i}`} role="option" aria-selected={i === active} className={`${s.opt} ${o.name === breed && i !== active ? s.optChosen : ""}`}
-                      onMouseDown={(e) => { e.preventDefault(); pick(o.name); }} onMouseEnter={() => setActive(i)}>
-                      <span>{o.name}</span>
-                      {o.pinned && <span className={s.popular}>Popular</span>}
-                    </li>
-                  ))}
-                  {options.length === 0 && <li style={{ padding: "0.75rem 0.875rem", fontSize: "0.9375rem", color: "rgba(20,18,16,.7)" }}>No match — we'll save it as Mixed / Not sure.</li>}
-                </ul>
-              )}
-            </div>
-
-            <Button type="submit" size="lg" block disabled={approved} style={{ marginTop: "0.375rem" }}>
-              {editing ? "Save passport" : "Create passport"} <span aria-hidden="true">→</span>
-            </Button>
-          </form>
+          <Button type="submit" size="lg" block disabled={approved} style={{ marginTop: "0.375rem" }}>
+            {hasSaved ? "Save passport" : "Create passport"} <span aria-hidden="true">→</span>
+          </Button>
+        </form>
+        {!hasSaved && (
           <ButtonLink to="/explore" variant="ghost" className={s.explore}>
             <Paw /> New to Doggzi? Explore first ↓
           </ButtonLink>
-        </section>
-      </main>
-      <SiteFooter />
-    </div>
+        )}
+      </div>
+    </section>
   );
 }

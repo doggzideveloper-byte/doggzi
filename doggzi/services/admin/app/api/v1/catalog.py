@@ -97,13 +97,37 @@ def add_product(body: ProductIn, who: Staff = Depends(admin_only), up: Upstream 
     return r
 
 
-@router.get("/approvals", summary="Vendor photos and product requests waiting for a decision")
+@router.get("/approvals", summary="Vendor photos, product requests and real listing photos waiting for a decision")
 def approvals(_: Staff = Depends(admin_only), up: Upstream = Depends(get_upstream)) -> dict:
     return up.get("market", "/approvals")
 
 
+class BarcodeImportIn(BaseModel):
+    product_id: uuid.UUID
+    barcode: str = Field(min_length=6, max_length=14)
+
+
+@router.post("/products/import-barcode", summary="Pull a licensed photo for a product from Open Pet Food Facts, onto every one of its listings")
+def import_barcode(body: BarcodeImportIn, who: Staff = Depends(admin_only), up: Upstream = Depends(get_upstream), db: Session = Depends(get_db)) -> dict:
+    r = up.post("market", "/catalog/import-barcode", body.model_dump())
+    record(db, who, "Catalog", f"Imported an Open Pet Food Facts photo for {r.get('name', body.barcode)}", target=body.barcode, after=r.get("status", "no match"))
+    return r
+
+
+@router.get("/products/missing-images", summary="Listings with no approved photo yet (vendor photos still needed)")
+def missing_images(_: Staff = Depends(admin_only), up: Upstream = Depends(get_upstream)) -> dict:
+    return up.get("market", "/catalog/missing-images")
+
+
 class Decision(BaseModel):
     approve: bool
+
+
+@router.post("/approvals/listing-images/{image_id}", summary="Approve/reject a real vendor-uploaded or barcode-imported photo")
+def listing_image(image_id: uuid.UUID, body: Decision, who: Staff = Depends(admin_only), up: Upstream = Depends(get_upstream), db: Session = Depends(get_db)) -> dict:
+    r = up.post("market", f"/listing-images/{image_id}/decide", body.model_dump())
+    record(db, who, "Catalog", f"{'Approved' if body.approve else 'Rejected'} photo for {r['sku']}", target=r["sku"], before="pending", after=r["status"])
+    return r
 
 
 @router.post("/approvals/photos/{lid}")
