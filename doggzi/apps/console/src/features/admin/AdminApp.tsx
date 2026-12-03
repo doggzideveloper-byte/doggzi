@@ -11,17 +11,18 @@ import { Content } from "./Content";
 import { Coupons } from "./Coupons";
 import { AdminKit } from "./kit";
 import { Overview } from "./Overview";
+import { PaymentLinks } from "./PaymentLinks";
 import { Audit, Catalog, Customers, Orders, Payments, Team } from "./Tables";
 import s from "./adm.module.css";
 
-type Mod = "today" | "bookings" | "orders" | "catalog" | "coupons" | "bundles" | "vendors" | "providers" | "customers" | "payments" | "content" | "team" | "audit";
+type Mod = "today" | "bookings" | "orders" | "catalog" | "coupons" | "bundles" | "vendors" | "providers" | "customers" | "payments" | "paymentlinks" | "content" | "team" | "audit";
 /** [key, label, swatch, OPS can open]. OPS sees Vendors / Providers read-only (PANEL_ADMIN: "ADMIN full, OPS view"). */
 const MODULES: [Mod, string, string, boolean][] = [
   ["today", "Overview", "var(--dz-cream)", true], ["bookings", "Bookings", "var(--dz-green)", true], ["orders", "Orders", "var(--dz-pink)", true],
   ["catalog", "Catalog", "var(--dz-ink)", false], ["coupons", "Coupons", "var(--dz-orange)", false], ["bundles", "Bundles", "var(--dz-green)", false],
   ["vendors", "Vendors", "var(--dz-pink)", true], ["providers", "Providers", "var(--dz-green)", true],
-  ["customers", "Customers", "var(--dz-cream)", true], ["payments", "Payments", "var(--dz-ink)", false], ["content", "Content", "var(--dz-orange)", false],
-  ["team", "Team", "var(--dz-ink)", false], ["audit", "Audit log", "var(--dz-ink)", false],
+  ["customers", "Customers", "var(--dz-cream)", true], ["payments", "Payments", "var(--dz-ink)", false], ["paymentlinks", "Payment links", "var(--dz-pink)", false],
+  ["content", "Content", "var(--dz-orange)", false], ["team", "Team", "var(--dz-ink)", false], ["audit", "Audit log", "var(--dz-ink)", false],
 ];
 
 function Panel() {
@@ -94,6 +95,7 @@ function Panel() {
             {mod === "providers" && <Pipeline key="p" kind="providers" />}
             {mod === "customers" && <Customers />}
             {mod === "payments" && <Payments />}
+            {mod === "paymentlinks" && <PaymentLinks />}
             {mod === "content" && <Content />}
             {mod === "team" && <Team />}
             {mod === "audit" && <Audit />}

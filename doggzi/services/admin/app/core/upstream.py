@@ -7,7 +7,7 @@ from fastapi import HTTPException, status
 from .config import get_settings
 
 log = logging.getLogger("admin.upstream")
-NAMES = {"auth": "Accounts", "booking": "Bookings", "market": "Marketplace", "pets": "Pet profiles", "coupons": "Coupons", "bundles": "Bundles"}
+NAMES = {"auth": "Accounts", "booking": "Bookings", "market": "Marketplace", "pets": "Pet profiles", "coupons": "Coupons", "bundles": "Bundles", "payments": "Payments"}
 
 
 class Upstream:
@@ -15,7 +15,8 @@ class Upstream:
         s = get_settings()
         self.base = {"auth": f"{s.auth_url}/api/auth/v1/internal", "booking": f"{s.booking_url}/api/booking/v1/internal/admin",
                      "market": f"{s.market_url}/api/market/v1/internal/admin", "pets": f"{s.pet_profile_url}/api/pet-profile/v1/internal",
-                     "coupons": f"{s.coupons_url}/api/coupons/v1/internal/admin", "bundles": f"{s.bundles_url}/api/bundles/v1/internal/admin"}
+                     "coupons": f"{s.coupons_url}/api/coupons/v1/internal/admin", "bundles": f"{s.bundles_url}/api/bundles/v1/internal/admin",
+                     "payments": f"{s.payments_url}/api/payments/v1/internal"}
         self.headers = {"X-Internal-Token": s.internal_token}
 
     def call(self, method: str, svc: str, path: str, *, params: dict | None = None, json: dict | None = None):

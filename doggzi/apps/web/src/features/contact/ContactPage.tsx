@@ -39,6 +39,7 @@ export default function ContactPage() {
             <p className={s.row}>Email: <a href={`mailto:${SITE.email}`}>{SITE.email}</a></p>
             <p className={s.row}>Phone: <a href={`tel:${SITE.phone.replace(/\s/g, "")}`}>{SITE.phone}</a></p>
             <p className={s.row}><a href={waLink()} target="_blank" rel="noopener noreferrer">WhatsApp us</a></p>
+            <p className={s.row}><a href="https://razorpay.me/@doggzi" target="_blank" rel="noopener noreferrer">Pay Doggzi</a></p>
             <p className={s.row}>Hours: {SITE.supportHours}</p>
           </div>
 

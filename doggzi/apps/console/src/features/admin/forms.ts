@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { inr, istYmd } from "@/lib/format";
-import { adm, type BookingCard, type Bundle, type Coupon, type ContentItem, type CustomerRow, type Product, type Provider, type ServiceItem, type SubOrder, type Vendor } from "./api";
+import { adm, type BookingCard, type Bundle, type Coupon, type ContentItem, type CustomerRow, type PaymentLink, type Product, type Provider, type ServiceItem, type SubOrder, type Vendor } from "./api";
 import { MONEY, PHONE, PIN, PINS, type FormDef } from "./kit";
 
 /** Every "+ Add" drawer (Revision 1). Each one validates on the client, the server validates again, and every save is audited. */
@@ -314,6 +314,28 @@ export const forms = {
           help: "Vendors and providers also need a store or provider profile (Vendors / Providers) to use their panel." },
       ],
       save: async (v) => { await adm.invite({ name: v.name, phone: v.phone, role: v.role }); done(); return `Invite sent to ${v.name} on WhatsApp.`; },
+    };
+  },
+
+  paymentLink(done: (x: PaymentLink) => void): FormDef {
+    return {
+      title: "New payment link", cta: "Create link", initial: { expiry_days: "7" },
+      fields: [
+        { key: "amount", label: "Amount (₹)", kind: "number", req: true, check: MONEY },
+        { key: "bill_note", label: "Bill note", ph: "e.g. Grooming top-up" },
+        { key: "customer_name", label: "Customer name" },
+        { key: "customer_phone", label: "Customer phone", kind: "tel", check: (v) => (v ? PHONE(v) : undefined) },
+        { key: "customer_email", label: "Customer email" },
+        { key: "expiry_days", label: "Expires in (days)", kind: "number", help: "Default 7 days." },
+      ],
+      save: async (v) => {
+        const x = await adm.createPaymentLink({
+          amount_paise: +String(v.amount) * 100, bill_note: v.bill_note || null, customer_name: v.customer_name || null,
+          customer_phone: v.customer_phone || null, customer_email: v.customer_email || null, expiry_days: v.expiry_days ? +String(v.expiry_days) : 7,
+        });
+        done(x);
+        return `Link created for ₹${v.amount}.`;
+      },
     };
   },
 };

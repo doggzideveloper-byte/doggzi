@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     notification_url: str = "http://notification:8000"
     coupons_url: str = "http://coupons:8000"
     bundles_url: str = "http://bundles:8000"
+    payments_url: str = "http://payments:8000"
     live_window_seconds: int = 60  # "on the site right now" = a heartbeat in the last 60 s
     live_key_ttl_seconds: int = 90
     exports_per_hour: int = 20  # CSV exports per ADMIN per hour

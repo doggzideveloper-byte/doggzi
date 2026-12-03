@@ -14,6 +14,8 @@ ADMIN_ONLY = [
     ("GET", "/audit"), ("GET", "/export/customers.csv"), ("POST", "/orders/00000000-0000-0000-0000-000000000001/refund"),
     ("PATCH", "/vendors/00000000-0000-0000-0000-000000000001"), ("POST", "/vendors"), ("POST", "/providers"), ("PATCH", "/providers/00000000-0000-0000-0000-000000000001"),
     ("POST", "/team"), ("PUT", "/site-config"), ("POST", "/content"),
+    ("GET", "/payment-links"), ("POST", "/payment-links"), ("POST", "/payment-links/00000000-0000-0000-0000-000000000001/cancel"),
+    ("PATCH", "/payment-links/00000000-0000-0000-0000-000000000001/link"),
 ]
 STAFF = [("GET", "/overview"), ("GET", "/bookings"), ("GET", "/orders"), ("GET", "/customers"), ("GET", "/vendors"), ("GET", "/providers"), ("GET", "/live"), ("GET", "/me")]
 

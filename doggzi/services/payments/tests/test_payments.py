@@ -109,3 +109,47 @@ def test_webhook_payment_captured_is_idempotent(ctx):
         mop.reset_mock()
         r2 = c.post(f"{API}/webhooks/razorpay", content=raw, headers={"X-Razorpay-Signature": sig, "Content-Type": "application/json"})
         assert r2.status_code == 200 and r2.json().get("duplicate") is True and not mop.called
+
+
+def test_payment_link_requires_internal_token(ctx):
+    c, _ = ctx
+    assert c.post(f"{API}/internal/payment-links", json={"amount_paise": 100, "created_by": "+919999999999"}).status_code == 403
+
+
+def test_create_and_list_payment_link(ctx):
+    c, _ = ctx
+    r = c.post(f"{API}/internal/payment-links", json={"amount_paise": 50000, "bill_note": "Grooming top-up", "customer_name": "Priya", "customer_phone": "9876543210",
+                                                        "created_by": "+919999999999"}, headers=internal())
+    assert r.status_code == 201
+    body = r.json()
+    assert body["razorpay_payment_link_id"].startswith("plink_mock_") and body["status"] == "created" and body["short_url"]
+    listed = c.get(f"{API}/internal/payment-links", headers=internal()).json()
+    assert any(x["id"] == body["id"] for x in listed)
+
+
+def test_cancel_payment_link(ctx):
+    c, _ = ctx
+    created = c.post(f"{API}/internal/payment-links", json={"amount_paise": 20000, "created_by": "+919999999999"}, headers=internal()).json()
+    r = c.post(f"{API}/internal/payment-links/{created['id']}/cancel", headers=internal())
+    assert r.status_code == 200 and r.json()["status"] == "cancelled"
+    # A cancelled link can't be cancelled again.
+    assert c.post(f"{API}/internal/payment-links/{created['id']}/cancel", headers=internal()).status_code == 409
+
+
+def test_reconcile_links_a_paid_link_to_an_order(ctx):
+    c, _ = ctx
+    created = c.post(f"{API}/internal/payment-links", json={"amount_paise": 30000, "created_by": "+919999999999"}, headers=internal()).json()
+    order_id = str(uuid.uuid4())
+    r = c.patch(f"{API}/internal/payment-links/{created['id']}/link", json={"linked_order_id": order_id}, headers=internal())
+    assert r.status_code == 200 and r.json()["linked_order_id"] == order_id
+
+
+def test_webhook_payment_link_paid_creates_or_updates_the_row(ctx):
+    c, _ = ctx
+    body = {"event": "payment_link.paid", "payload": {"payment_link": {"entity": {"id": "plink_from_dashboard", "amount": 40000, "short_url": "https://rzp.io/i/abc",
+                                                                                   "customer": {"name": "Rahul", "contact": "9876500000"}}}}}
+    raw, sig = _signed(body)
+    r = c.post(f"{API}/webhooks/razorpay", content=raw, headers={"X-Razorpay-Signature": sig, "Content-Type": "application/json"})
+    assert r.status_code == 200
+    listed = c.get(f"{API}/internal/payment-links", headers=internal()).json()
+    assert any(x["razorpay_payment_link_id"] == "plink_from_dashboard" and x["status"] == "paid" for x in listed)

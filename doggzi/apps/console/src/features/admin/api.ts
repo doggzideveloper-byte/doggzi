@@ -66,6 +66,11 @@ export interface Payments {
   payout_history: { id: string; provider: string; period_start: string; period_end: string; amount_paise: number; status: string; paid_at: string | null }[];
   collected: { ref: string; amount_paise: number; mode: string; at: string | null }[];
 }
+export interface PaymentLink {
+  id: string; razorpay_payment_link_id: string; short_url: string | null; amount_paise: number; bill_note: string | null;
+  customer_name: string | null; customer_phone: string | null; customer_email: string | null; status: "created" | "paid" | "expired" | "cancelled";
+  expires_at: string | null; linked_order_id: string | null; linked_booking_id: string | null; created_by: string; created_at: string;
+}
 export interface ContentItem { id: string; kind: "faq" | "testimonial" | "video"; page: string | null; status: "draft" | "live"; consent: boolean; data: Record<string, string>; updated_at: string }
 export interface Content {
   faq_sets: { page: string; count: number; live: number; status: "draft" | "live" }[]; faqs: ContentItem[]; testimonials: ContentItem[]; videos: ContentItem[];
@@ -128,6 +133,10 @@ export const adm = {
   bundleOrders: () => get<BundleOrder[]>("/bundles/orders"),
   patchBundleSubOrder: (id: string, b: Record<string, unknown>) => patch<BundleOrder>(`/bundles/sub-orders/${id}`, b),
   payments: () => get<Payments>("/payments"),
+  paymentLinks: () => get<PaymentLink[]>("/payment-links"),
+  createPaymentLink: (b: Record<string, unknown>) => post<PaymentLink>("/payment-links", b),
+  cancelPaymentLink: (id: string) => post<PaymentLink>(`/payment-links/${id}/cancel`),
+  reconcilePaymentLink: (id: string, b: Record<string, unknown>) => patch<PaymentLink>(`/payment-links/${id}/link`, b),
   content: () => get<Content>("/content"),
   addContent: (b: Record<string, unknown>) => post<ContentItem>("/content", b),
   patchContent: (id: string, b: Record<string, unknown>) => patch<ContentItem>(`/content/${id}`, b),

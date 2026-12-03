@@ -59,6 +59,30 @@ def refund_payment(razorpay_payment_id: str, amount_paise: int, notes: dict) -> 
         raise RazorpayError(str(e)) from e
 
 
+def create_payment_link(amount_paise: int, description: str, customer: dict, expire_by: int, notes: dict) -> dict:
+    """`customer` is {name?, contact?, email?}; `expire_by` is a unix timestamp."""
+    s = get_settings()
+    if s.razorpay_mode != "live":
+        link_id = f"plink_mock_{uuid.uuid4().hex[:14]}"
+        return {"id": link_id, "short_url": f"https://rzp.io/i/mock-{link_id[-8:]}", "status": "created"}
+    try:
+        return _client().payment_link.create({"amount": amount_paise, "currency": "INR", "description": description, "customer": customer,
+                                               "notify": {"sms": bool(customer.get("contact")), "email": bool(customer.get("email"))},
+                                               "reminder_enable": True, "expire_by": expire_by, "notes": notes})
+    except Exception as e:
+        raise RazorpayError(str(e)) from e
+
+
+def cancel_payment_link(razorpay_payment_link_id: str) -> dict:
+    s = get_settings()
+    if s.razorpay_mode != "live":
+        return {"id": razorpay_payment_link_id, "status": "cancelled"}
+    try:
+        return _client().payment_link.cancel(razorpay_payment_link_id)
+    except Exception as e:
+        raise RazorpayError(str(e)) from e
+
+
 def verify_webhook_signature(raw_body: bytes, signature: str) -> bool:
     s = get_settings()
     if not s.razorpay_webhook_secret:

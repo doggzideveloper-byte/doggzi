@@ -58,6 +58,10 @@ class FakeUp:
                        "items": [{"id": str(uuid.uuid4()), "vertical": "fresh_food", "label": "2 x Fresh Food", "qty": 2, "value_paise": 20000}]}
         self.bundle_order = {"id": str(uuid.uuid4()), "bundle_id": self.bundle["id"], "status": "paid", "total_paise": 55900, "discount_paise": 0, "coupon_code": None,
                              "created_at": "2026-11-23T08:00:00+00:00", "sub_orders": [{"id": str(uuid.uuid4()), "vertical": "fresh_food", "status": "pending_dispatch", "note": None}]}
+        self.payment_link = {"id": str(uuid.uuid4()), "razorpay_payment_link_id": "plink_mock_abc123", "short_url": "https://rzp.io/i/mock-abc123", "amount_paise": 50000,
+                             "bill_note": "Grooming top-up", "customer_name": "Priya", "customer_phone": "9876543210", "customer_email": None, "status": "created",
+                             "expires_at": "2026-12-08T00:00:00+00:00", "linked_order_id": None, "linked_booking_id": None, "created_by": "+91 90000 00003",
+                             "created_at": "2026-12-01T00:00:00+00:00"}
 
     def _answer(self, method, svc, path, body):
         if (svc, path) == ("booking", "/bookings") and method == "GET":
@@ -137,6 +141,14 @@ class FakeUp:
             return [self.bundle_order]
         if svc == "bundles" and path.startswith("/sub-orders/"):
             return {**self.bundle_order, "sub_orders": [{**self.bundle_order["sub_orders"][0], **body}]}
+        if (svc, path) == ("payments", "/payment-links") and method == "GET":
+            return [self.payment_link]
+        if (svc, path) == ("payments", "/payment-links") and method == "POST":
+            return {**self.payment_link, **body}
+        if svc == "payments" and path.endswith("/cancel"):
+            return {**self.payment_link, "status": "cancelled"}
+        if svc == "payments" and path.endswith("/link"):
+            return {**self.payment_link, **body}
         raise AssertionError(f"unexpected upstream call {method} {svc} {path}")
 
     def call(self, method, svc, path, params=None, json=None):
