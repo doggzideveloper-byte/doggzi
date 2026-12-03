@@ -60,7 +60,7 @@ def _so(so: SubOrder) -> dict:
         "placed_at": aware(so.created_at).isoformat(), "sla_due_at": aware(so.sla_due_at).isoformat() if so.sla_due_at else None,
         "accepted_at": aware(so.accepted_at).isoformat() if so.accepted_at else None,
         "deliver_by": (aware(so.accepted_at) + timedelta(minutes=get_settings().deliver_sla_minutes)).isoformat() if so.accepted_at and so.status in OPEN else None,
-        "payout_status": so.payout_status, "refund_status": so.refund_status, "refunded_paise": so.refunded_paise,
+        "payout_status": so.payout_status, "refund_status": so.refund_status, "refunded_paise": so.refunded_paise, "refund_reason": so.refund_reason,
     }
 
 
@@ -115,20 +115,33 @@ def uncancel(sid: uuid.UUID, to: str = Query(pattern="^(placed|accepted|packed|o
     return _so(so)
 
 
-@router.post("/sub-orders/{sid}/refund", summary="Refund the customer for this sub-order (test mode: no money moves). Cancels it if still open.")
-def refund(sid: uuid.UUID, db: Session = Depends(get_db)) -> dict:
+class RefundBody(BaseModel):
+    amount_paise: int | None = Field(default=None, gt=0, description="Omit for a full refund of this sub-order")
+    reason: str = Field(default="Refunded from admin", min_length=1, max_length=300)
+    created_by: str = ""
+
+
+@router.post("/sub-orders/{sid}/refund", summary="Refund the customer for this sub-order, full or partial, with a reason. Cancels it if still open.")
+def refund(sid: uuid.UUID, body: RefundBody = RefundBody(), db: Session = Depends(get_db)) -> dict:
     so = _get_so(db, sid)
     if so.refund_status != "none":
         raise HTTPException(status.HTTP_409_CONFLICT, "Already refunded")
     if so.order.status != "paid":
         raise HTTPException(status.HTTP_409_CONFLICT, "This order was never paid")
+    full = so.subtotal_paise + so.delivery_fee_paise
+    amount = body.amount_paise or full
+    if amount > full:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"This sub-order is worth at most {full} paise")
     before = so.status
     if so.status in OPEN:
         for it in so.items:
             it.listing.stock_qty += it.qty
         so.status = "cancelled"
-    # TODO(payments): Razorpay refund + Route transfer reversal once keys arrive. Mock mode records it.
-    so.refund_status, so.refunded_paise, so.refunded_at = "refunded", so.subtotal_paise + so.delivery_fee_paise, utcnow()
+    if so.order.payment_mode == "razorpay":
+        from ...core import payments_client  # local import: only this branch needs the payments service
+
+        payments_client.refund(so.order_id, amount, body.reason, body.created_by or "admin")
+    so.refund_status, so.refunded_paise, so.refunded_at, so.refund_reason = "refunded", amount, utcnow(), body.reason
     so.payout_status = "on_hold" if so.payout_status != "settled" else so.payout_status
     db.commit()
     _bust()
@@ -212,6 +225,25 @@ def create_order(body: OrderIn, db: Session = Depends(get_db)) -> dict:
     _bust()
     so = db.scalar(select(SubOrder).where(SubOrder.order_id == o.id))
     return _so(so)
+
+
+class MarkPaidIn(BaseModel):
+    razorpay_payment_id: str
+
+
+@router.post("/orders/{order_id}/mark-paid", summary="payments service webhook safety net: finalize an order payment.captured may have missed")
+def mark_paid(order_id: uuid.UUID, body: MarkPaidIn, db: Session = Depends(get_db)) -> dict:
+    o = db.scalar(select(Order).where(Order.id == order_id).with_for_update(of=Order))
+    if not o:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Order not found")
+    if o.status == "paid":  # the customer's own /pay/verify call may have already landed this
+        return {"status": o.status, "already": True}
+    if o.status != "pending_payment":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Order is {o.status}")
+    finalize_paid(db, o)
+    db.commit()
+    _bust()
+    return {"status": o.status, "already": False}
 
 
 # ---------- catalog ----------

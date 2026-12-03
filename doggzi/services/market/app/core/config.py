@@ -12,9 +12,12 @@ class Settings(BaseSettings):
     auth_jwt_secret: str = ""
     catalog_cache_seconds: int = 120
     # mock = no real money moves; the order is confirmed by POST /orders/{id}/pay/mock.
-    # razorpay = to be wired once test keys arrive (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET).
+    # razorpay = live checkout through the payments service (RAZORPAY_MODE on that service controls real vs mock Razorpay calls).
     payments_mode: str = "mock"
+    payments_url: str = "http://payments:8000"
     reservation_minutes: int = 15
+    # Real checkout needs longer than the mock one-click confirm: the customer is on the Razorpay sheet.
+    reservation_minutes_live: int = 30
     max_qty_per_line: int = 10
     # Vendor SLA to accept a new sub-order (minutes; after that it goes to OPS).
     accept_sla_minutes: int = 10

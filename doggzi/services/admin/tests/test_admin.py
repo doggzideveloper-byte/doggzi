@@ -95,6 +95,25 @@ def test_every_write_is_audited(ctx):
     assert all(a.actor_name for a in rows)
 
 
+def test_refund_passes_amount_and_reason_through_and_audits_the_reason(ctx):
+    c, S, up = ctx
+    sid = "00000000-0000-0000-0000-0000000000d2"
+    r = c.post(f"{API}/orders/{sid}/refund", json={"amount_paise": 20000, "reason": "Item arrived damaged"}, headers=console())
+    assert r.status_code == 200
+    method, svc, path, body, _params = up.calls[-1]
+    assert (method, svc, path) == ("POST", "market", f"/sub-orders/{sid}/refund") and body == {"amount_paise": 20000, "reason": "Item arrived damaged", "created_by": "+91 90000 00003"}
+    rows = audit(S)
+    assert rows[-1].action.endswith("— Item arrived damaged")
+
+
+def test_refund_without_a_body_still_works_with_the_default_reason(ctx):
+    c, S, up = ctx
+    sid = "00000000-0000-0000-0000-0000000000d3"
+    assert c.post(f"{API}/orders/{sid}/refund", headers=console()).status_code == 200
+    _, _, _, body, _ = up.calls[-1]
+    assert body == {"amount_paise": None, "reason": "Refunded from admin", "created_by": "+91 90000 00003"}
+
+
 def test_failed_upstream_write_is_not_audited(ctx):
     c, S, up = ctx
     from fastapi import HTTPException

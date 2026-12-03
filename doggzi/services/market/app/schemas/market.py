@@ -161,6 +161,17 @@ class PaymentOut(BaseModel):
     amount_paise: int
     currency: str = "INR"
     razorpay_order_id: str | None = None
+    razorpay_key_id: str | None = None  # public key id for Checkout.js; never the secret
+
+
+class VerifyPaymentIn(BaseModel):
+    razorpay_payment_id: str
+    razorpay_signature: str
+
+
+class RefundIn(BaseModel):
+    amount_paise: int | None = Field(default=None, gt=0, description="Omit for a full refund")
+    reason: str = Field(min_length=1, max_length=300)
 
 
 class OrderOut(BaseModel):

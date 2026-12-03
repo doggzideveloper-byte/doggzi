@@ -40,8 +40,15 @@ export function Orders() {
       <Act key="c" danger onClick={() => ask({ title: `Cancel ${o.ref}?`, body: `${o.vendor} and the customer are told. Refund separately if it was paid.`, word: o.order_ref, cta: "Cancel sub-order",
         run: () => run(adm.soCancel(o.id), (r) => `${r.ref} cancelled.`, (r) => () => adm.soUncancel(o.id, r.before || o.status).then(put)) })}>Cancel</Act>);
     if (isAdmin && o.refund_status !== "refunded" && o.payment_mode !== "ops") acts.push(
-      <Act key="f" danger onClick={() => ask({ title: `Refund ${o.order_ref}?`, body: `Refunds ${inr(o.total_paise)} to the customer through Razorpay (test mode: no money moves). This can't be undone.`, word: o.order_ref, cta: "Refund",
-        run: () => run(adm.soRefund(o.id), (r) => `Refund recorded for ${r.order_ref}.`) })}>Refund</Act>);
+      <Act key="f" danger onClick={() => ask({
+        title: `Refund ${o.order_ref}?`, body: `Refunds the customer through Razorpay, up to ${inr(o.total_paise)}. This can't be undone.`, word: o.order_ref, cta: "Refund",
+        fields: [
+          { key: "amount", label: "Amount (₹)", kind: "number", ph: String(o.total_paise / 100), help: `Leave blank for the full ${inr(o.total_paise)}` },
+          { key: "reason", label: "Reason", ph: "e.g. Item arrived damaged" },
+        ],
+        run: (f) => run(adm.soRefund(o.id, { amount_paise: f.amount ? Math.round(Number(f.amount) * 100) : undefined, reason: f.reason || undefined }),
+          (r) => `Refund recorded for ${r.order_ref}.`),
+      })}>Refund</Act>);
     return {
       id: o.id, fk: o.refund_status === "refunded" ? "refunded" : o.status, tone: needsOps || late ? "alert" : undefined, search: `${o.ref} ${o.order_ref} ${o.vendor} ${o.customer_phone} ${o.pet?.name || ""}`,
       cells: [

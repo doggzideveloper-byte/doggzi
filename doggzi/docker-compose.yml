@@ -85,6 +85,7 @@ services:
       REDIS_URL: redis://redis:6379/3
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET}
       PAYMENTS_MODE: ${PAYMENTS_MODE:-mock}
+      PAYMENTS_URL: http://payments:8000
       SESSION_REDIS_URL: redis://redis:6379/5
       INTERNAL_TOKEN: ${INTERNAL_TOKEN}
       AUTH_URL: http://auth:8000
@@ -96,16 +97,6 @@ services:
       MEDIA_DIR: /srv/media
     volumes:
       - market_media:/srv/media
-    depends_on: { postgres: { condition: service_healthy } }
-
-  coupons:
-    restart: unless-stopped
-    build: ./services/coupons
-    environment:
-      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-doggzi}:${POSTGRES_PASSWORD}@postgres:5432/coupons"
-      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET}
-      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
-      SEED_DEMO: ${SEED_DEMO:-false}
     depends_on: { postgres: { condition: service_healthy } }
 
   geo:
@@ -120,6 +111,16 @@ services:
       # services/booking, which also has no SERVICEABLE_PINCODES line in this file) — setting
       # them to an empty string here would override that default with "nothing is serviceable".
 
+  coupons:
+    restart: unless-stopped
+    build: ./services/coupons
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-doggzi}:${POSTGRES_PASSWORD}@postgres:5432/coupons"
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      SEED_DEMO: ${SEED_DEMO:-false}
+    depends_on: { postgres: { condition: service_healthy } }
+
   bundles:
     restart: unless-stopped
     build: ./services/bundles
@@ -133,6 +134,19 @@ services:
       NOTIFICATION_URL: http://notification:8000
       OPS_WHATSAPP: ${OPS_WHATSAPP:-}
       SEED_DEMO: ${SEED_DEMO:-false}
+    depends_on: { postgres: { condition: service_healthy }, coupons: { condition: service_started } }
+
+  payments:
+    restart: unless-stopped
+    build: ./services/payments
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-doggzi}:${POSTGRES_PASSWORD}@postgres:5432/payments"
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      RAZORPAY_MODE: ${RAZORPAY_MODE:-mock}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      MARKET_URL: http://market:8000
     depends_on: { postgres: { condition: service_healthy } }
 
   admin:
@@ -182,17 +196,18 @@ services:
       BOOKING_UPSTREAM: booking:8000
       AUTH_UPSTREAM: auth:8000
       MARKET_UPSTREAM: market:8000
-      ADMIN_UPSTREAM: admin:8000
-      COUPONS_UPSTREAM: coupons:8000
+      PAYMENTS_UPSTREAM: payments:8000
       GEO_UPSTREAM: geo:8000
+      COUPONS_UPSTREAM: coupons:8000
       BUNDLES_UPSTREAM: bundles:8000
+      ADMIN_UPSTREAM: admin:8000
       WEB_UPSTREAM: web:80
       CONSOLE_UPSTREAM: console:80
       DNS_RESOLVER: 127.0.0.11
     volumes:
       - ./infra/nginx/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
       - market_media:/usr/share/nginx/media:ro
-    depends_on: [web, console, pet-profile, booking, auth, market, admin, coupons, geo, bundles]
+    depends_on: [web, console, pet-profile, booking, auth, market, payments, geo, coupons, bundles, admin]
 
 volumes:
   pgdata:

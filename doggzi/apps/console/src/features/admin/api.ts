@@ -24,7 +24,7 @@ export interface SubOrder {
   id: string; ref: string; order_id: string; order_ref: string; status: string; status_label: string; reject_reason: string | null; user_id: string; customer_phone: string;
   pet: Pet | null; area: string; vendor_id: string; vendor: string; subtotal_paise: number; delivery_fee_paise: number; total_paise: number; payment_mode: string;
   items: { name: string; sku: string; qty: number; price_paise: number }[]; placed_at: string; sla_due_at: string | null; accepted_at: string | null; deliver_by: string | null;
-  payout_status: string; refund_status: string; refunded_paise: number | null; before?: string;
+  payout_status: string; refund_status: string; refunded_paise: number | null; refund_reason: string | null; before?: string;
 }
 export interface CustomerRow { user_id: string; name: string; phone: string; area: string; pincode: string; pets: (Pet & { id: string })[]; bookings: number; orders: number; since?: string }
 export interface Customer extends Omit<CustomerRow, "bookings" | "orders"> { bookings: BookingCard[]; orders: SubOrder[]; notes: { at: string; by: string; body: string }[] }
@@ -91,7 +91,7 @@ export const adm = {
   orders: () => get<SubOrder[]>("/orders"),
   soCancel: (id: string) => post<SubOrder>(`/orders/${id}/cancel`),
   soUncancel: (id: string, to: string) => post<SubOrder>(`/orders/${id}/uncancel?to=${to}`),
-  soRefund: (id: string) => post<SubOrder>(`/orders/${id}/refund`),
+  soRefund: (id: string, body?: { amount_paise?: number; reason?: string }) => post<SubOrder>(`/orders/${id}/refund`, body ?? {}),
   soNudge: (id: string) => post<SubOrder>(`/orders/${id}/nudge`),
   soReassign: (id: string, vendor_id: string) => post<SubOrder>(`/orders/${id}/reassign`, { vendor_id }),
   newOrder: (b: Record<string, unknown>) => post<SubOrder>("/orders", b),

@@ -192,6 +192,7 @@ class SubOrder(TimestampMixin, Base):
     refund_status: Mapped[str] = mapped_column(String(12), nullable=False, default="none")  # none|refunded
     refunded_paise: Mapped[int | None] = mapped_column(Integer)
     refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refund_reason: Mapped[str | None] = mapped_column(String(300))
     order: Mapped["Order"] = relationship(lazy="select", viewonly=True)
     vendor: Mapped[Vendor] = relationship(lazy="joined")
     items: Mapped[list["SubOrderItem"]] = relationship(lazy="selectin")

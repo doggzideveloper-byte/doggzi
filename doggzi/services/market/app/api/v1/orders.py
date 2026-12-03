@@ -6,13 +6,13 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from ...core import coupons, notify
+from ...core import coupons, notify, payments_client
 from ...core.config import get_settings
 from ...core.security import AuthUser, get_user
 from ...core.time import utcnow
 from ...db import get_db
 from ...models import Cart, Listing, Order, StockReservation, SubOrder, SubOrderItem
-from ...schemas.market import OrderCreatedOut, OrderIn, OrderOut, PaymentOut
+from ...schemas.market import OrderCreatedOut, OrderIn, OrderOut, PaymentOut, VerifyPaymentIn
 from .logic import aware, is_sellable, order_out, reserved_qty
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -61,15 +61,18 @@ def create_order(body: OrderIn, user: AuthUser = Depends(get_user), db: Session 
                   status="pending_payment", payment_mode=s.payments_mode, lines_json=lines, customer_phone=user.phone or None, pet_snapshot=body.pet.model_dump() if body.pet else None)
     db.add(order)
     db.flush()
-    exp = utcnow() + timedelta(minutes=s.reservation_minutes)
+    minutes = s.reservation_minutes_live if s.payments_mode == "razorpay" else s.reservation_minutes
+    exp = utcnow() + timedelta(minutes=minutes)
     for lid, q in qty.items():
         db.add(StockReservation(listing_id=lid, order_id=order.id, qty=q, expires_at=exp))
     db.commit()
     db.refresh(order)
-    if s.payments_mode != "mock":
-        # Razorpay is wired once test keys arrive (payments service creates the Razorpay order here).
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Online payment isn't set up yet")
-    return OrderCreatedOut(order=order_out(order), payment=PaymentOut(mode="mock", amount_paise=total))
+    if s.payments_mode == "mock":
+        return OrderCreatedOut(order=order_out(order), payment=PaymentOut(mode="mock", amount_paise=total))
+    rp = payments_client.create_order(order.id, total, receipt=f"DZ-{str(order.id)[:30]}")
+    order.razorpay_order_id = rp["razorpay_order_id"]
+    db.commit()
+    return OrderCreatedOut(order=order_out(order), payment=PaymentOut(mode="razorpay", amount_paise=total, razorpay_order_id=rp["razorpay_order_id"], razorpay_key_id=rp["key_id"]))
 
 
 def _owned(db: Session, order_id: uuid.UUID, user: AuthUser, lock: bool = False) -> Order:
@@ -98,6 +101,36 @@ def pay_mock(order_id: uuid.UUID, user: AuthUser = Depends(get_user), x_cart_id:
         raise HTTPException(status.HTTP_409_CONFLICT, "This checkout timed out. Please try again.")
     finalize_paid(db, o)
     # The cart that produced this order is emptied.
+    if x_cart_id:
+        cart = db.scalar(select(Cart).where(Cart.cart_key == x_cart_id))
+        if cart:
+            cart.items.clear()
+    db.commit()
+    db.refresh(o)
+    return order_out(o)
+
+
+@router.post("/{order_id}/pay/verify", response_model=OrderOut, summary="Confirm a live Razorpay checkout")
+def pay_verify(order_id: uuid.UUID, body: VerifyPaymentIn, user: AuthUser = Depends(get_user),
+               x_cart_id: uuid.UUID | None = Header(default=None, alias="X-Cart-Id"), db: Session = Depends(get_db)) -> OrderOut:
+    s = get_settings()
+    if s.payments_mode != "razorpay":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not available")
+    o = _owned(db, order_id, user, lock=True)
+    if o.status == "paid":
+        return order_out(o)
+    if o.status != "pending_payment" or not o.razorpay_order_id:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Order is {o.status}")
+    reservations = db.scalars(select(StockReservation).where(StockReservation.order_id == o.id)).all()
+    if not reservations or any(aware(r.expires_at) < utcnow() for r in reservations):
+        o.status = "expired"
+        db.execute(delete(StockReservation).where(StockReservation.order_id == o.id))
+        db.commit()
+        raise HTTPException(status.HTTP_409_CONFLICT, "This checkout timed out. Please try again.")
+    result = payments_client.verify(o.id, o.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature)
+    if not result.get("ok") or result["amount_paise"] != o.total_paise:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Payment could not be verified")
+    finalize_paid(db, o)
     if x_cart_id:
         cart = db.scalar(select(Cart).where(Cart.cart_key == x_cart_id))
         if cart:

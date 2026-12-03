@@ -18,6 +18,7 @@ export interface MOrder {
 export interface MFacet { key: string; label: string; count: number }
 export interface MBrowse { items: MListing[]; total: number; facets: { category: MFacet[]; price: MFacet[]; brand: MFacet[]; pet: MFacet[]; in_stock: number } }
 export interface MAddress { line1: string; line2?: string; landmark?: string; city: string; pincode: string; lat?: number; lng?: number }
+export interface MPayment { mode: "mock" | "razorpay"; amount_paise: number; currency: string; razorpay_order_id: string | null; razorpay_key_id: string | null }
 
 const S = "market";
 const cartHdr = (cartId: string) => ({ "X-Cart-Id": cartId });
@@ -28,7 +29,9 @@ export const market = {
   cart: (cartId: string) => api<MCart>(S, "/cart", { headers: cartHdr(cartId) }),
   setItem: (cartId: string, listing_id: string, qty: number) => api<MCart>(S, "/cart/items", { body: { listing_id, qty }, headers: cartHdr(cartId) }),
   createOrder: (token: string, body: { address: MAddress; lines: { listing_id: string; qty: number }[]; coupon_code?: string; client_total_paise?: number; pet?: { name: string; type: PetType; breed?: string | null } }) =>
-    api<{ order: MOrder; payment: { mode: "mock" | "razorpay"; amount_paise: number; currency: string; razorpay_order_id: string | null } }>(S, "/orders", { body, token }),
+    api<{ order: MOrder; payment: MPayment }>(S, "/orders", { body, token }),
   payMock: (token: string, orderId: string, cartId: string) => api<MOrder>(S, `/orders/${orderId}/pay/mock`, { method: "POST", token, headers: cartHdr(cartId) }),
+  payVerify: (token: string, orderId: string, cartId: string, body: { razorpay_payment_id: string; razorpay_signature: string }) =>
+    api<MOrder>(S, `/orders/${orderId}/pay/verify`, { method: "POST", body, token, headers: cartHdr(cartId) }),
   order: (token: string, id: string) => api<MOrder>(S, `/orders/${id}`, { token }),
 };

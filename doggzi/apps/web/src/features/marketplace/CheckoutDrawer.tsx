@@ -11,6 +11,7 @@ import { market, type MAddress, type MListing, type MOrder, type MVendor } from 
 import { inrPaise, possessive } from "@/lib/format";
 import type { Passport } from "@/lib/passport";
 import { isReduced } from "@/lib/reducedMotion";
+import { openRazorpayCheckout } from "@/lib/razorpay";
 import { addressesStore, sessionStore, useSession } from "@/lib/session";
 import { cartId, demoOrders, distanceKm, type CartLine } from "./data";
 import s from "./mk.module.css";
@@ -200,12 +201,39 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
     try {
       const token = sessionStore.get()!.token;
       const created = await market.createOrder(token, { address: addr!, lines: lines.map((l) => ({ listing_id: l.listing_id, qty: l.qty })), coupon_code: coupon?.code, client_total_paise: total, pet: { name: pet.name, type: pet.type, breed: pet.breed || null } });
-      // Mock mode: confirm the payment ourselves. With Razorpay keys this becomes Checkout + webhook.
-      const paid = created.payment.mode === "mock" ? await market.payMock(token, created.order.id, cartId()) : created.order;
-      track("market_order_paid", { stores: paid.sub_orders.length, order_id: paid.id });
-      setOrder(paid);
-      onPaid();
-      setStep("done");
+      if (created.payment.mode === "mock") {
+        const paid = await market.payMock(token, created.order.id, cartId());
+        track("market_order_paid", { stores: paid.sub_orders.length, order_id: paid.id });
+        setOrder(paid);
+        onPaid();
+        setStep("done");
+        return;
+      }
+      const u = sessionStore.get()!.user;
+      await openRazorpayCheckout({
+        keyId: created.payment.razorpay_key_id!,
+        razorpayOrderId: created.payment.razorpay_order_id!,
+        amountPaise: created.payment.amount_paise,
+        description: `Doggzi Marketplace · ${groups.map((g) => g.vendor.name).join(", ")}`,
+        prefill: { contact: u.phone },
+        onSuccess: async (razorpay_payment_id, razorpay_signature) => {
+          setPayErr(null);
+          setBusy(true);
+          try {
+            const paid = await market.payVerify(token, created.order.id, cartId(), { razorpay_payment_id, razorpay_signature });
+            track("market_order_paid", { stores: paid.sub_orders.length, order_id: paid.id });
+            setOrder(paid);
+            onPaid();
+            setStep("done");
+          } catch (e) {
+            setPayErr(e instanceof Error ? e.message : "We couldn't confirm your payment. Contact us before trying again.");
+          } finally {
+            setBusy(false);
+          }
+        },
+        onDismiss: () => { setBusy(false); setPayErr("Payment cancelled. Your items are still reserved for a few minutes."); },
+      });
+      return;
     } catch (e) {
       const d = e instanceof ApiError ? (e.detail as { code?: string; message?: string }) : null;
       if (e instanceof ApiError && e.status === 401) {
@@ -227,7 +255,7 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
     cart: { label: "Checkout →", dis: !count, fn: next },
     address: { label: "Continue →", dis: !addr || blocked.length > 0 || !count, fn: next },
     verify: otpSent ? { label: busy ? "Checking…" : "Verify →", dis: otp.length !== 6 || busy, fn: verify } : { label: busy ? "Sending…" : "Send code", dis: !/^[6-9]\d{9}$/.test(digits) || busy, fn: sendOtp },
-    pay: { label: busy ? "Confirming payment…" : `Pay ${inrPaise(payable)} (test mode)`, dis: busy || !count, fn: pay },
+    pay: { label: busy ? "Confirming payment…" : `Pay ${inrPaise(payable)}`, dis: busy || !count, fn: pay },
     done: { label: "Keep shopping", dis: false, fn: close },
   }[step];
 
@@ -378,9 +406,9 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
                 </div>
               )}
               {coupon && <p style={{ margin: "0.625rem 0 0", fontSize: "0.9375rem", fontWeight: 600 }}>Payable: {inrPaise(payable)} <span style={{ fontWeight: 500, color: "var(--ink-75)" }}>(was {inrPaise(total)})</span></p>}
-              {busy && <p role="status" className={s.note} style={{ marginTop: "0.875rem", fontSize: "0.875rem", fontWeight: 600 }}>Payment (test mode): confirming…</p>}
+              {busy && <p role="status" className={s.note} style={{ marginTop: "0.875rem", fontSize: "0.875rem", fontWeight: 600 }}>Confirming payment…</p>}
               {payErr && <p role="alert" className={s.err} style={{ marginTop: "0.75rem" }}>{payErr}</p>}
-              <p style={{ margin: "0.875rem 0 0", fontSize: "0.8125rem", lineHeight: 1.5, color: "var(--ink-75)" }}>Test mode: no real payment is taken. The total is recomputed on the server and stock is reserved before payment. Razorpay will replace this step.</p>
+              <p style={{ margin: "0.875rem 0 0", fontSize: "0.8125rem", lineHeight: 1.5, color: "var(--ink-75)" }}>The total is recomputed on the server and your items are reserved before you pay. Payment runs through Razorpay.</p>
             </>
           )}
 

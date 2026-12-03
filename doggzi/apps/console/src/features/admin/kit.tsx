@@ -4,7 +4,13 @@ import { errMsg } from "@/lib/api";
 import s from "./adm.module.css";
 
 /* ---------- panel context: toast (with 5 s Undo), typed confirmation, picker, add drawer ---------- */
-export interface Danger { title: string; body: string; word: string; cta: string; preview?: [string, string]; run: () => Promise<unknown> | void }
+export interface DangerField { key: string; label: string; kind?: "text" | "number"; ph?: string; help?: string }
+export interface Danger {
+  title: string; body: string; word: string; cta: string; preview?: [string, string];
+  /** Extra inputs shown above the typed confirmation (e.g. a refund amount + reason). */
+  fields?: DangerField[];
+  run: (fields: Record<string, string>) => Promise<unknown> | void;
+}
 export interface PickOpt { label: string; sub?: string; pick: () => Promise<unknown> | void }
 interface Ctx {
   isAdmin: boolean;
@@ -76,6 +82,7 @@ function useDialog(onClose: () => void, focusSel = "input,select,textarea,button
 function DangerSheet({ d, onClose }: { d: Danger; onClose: () => void }) {
   const ref = useDialog(onClose, "input");
   const [text, setText] = useState("");
+  const [vals, setVals] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => slideIn(ref.current, [{ transform: "translateY(100%)" }, { transform: "none" }], 250), [ref]);
@@ -83,7 +90,7 @@ function DangerSheet({ d, onClose }: { d: Danger; onClose: () => void }) {
   const go = async () => {
     if (!ok || busy) return;
     setBusy(true);
-    try { await d.run(); onClose(); } catch (e) { setErr(errMsg(e)); setBusy(false); }
+    try { await d.run(vals); onClose(); } catch (e) { setErr(errMsg(e)); setBusy(false); }
   };
   return (
     <div className={s.overlay} data-side="bottom" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -96,6 +103,14 @@ function DangerSheet({ d, onClose }: { d: Danger; onClose: () => void }) {
             <div><span>New price</span><b>{d.preview[1]}</b></div>
           </div>
         )}
+        {d.fields?.map((f) => (
+          <label key={f.key} className={s.field}>
+            <span>{f.label}</span>
+            <input type={f.kind === "number" ? "number" : "text"} inputMode={f.kind === "number" ? "numeric" : undefined} placeholder={f.ph}
+              value={vals[f.key] ?? ""} onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))} />
+            {f.help && <span className={s.help}>{f.help}</span>}
+          </label>
+        ))}
         <label className={s.field}>
           <span>Type <code>{d.word}</code> to confirm</span>
           <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} autoComplete="off" spellCheck={false} />

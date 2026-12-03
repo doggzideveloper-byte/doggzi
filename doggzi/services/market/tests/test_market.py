@@ -88,7 +88,7 @@ def test_order_mock_payment_creates_sub_orders_and_takes_stock(ctx):
     assert r.status_code == 201, r.text
     o = r.json()
     total = a["price_paise"] * 2 + b["price_paise"] + 4900
-    assert o["order"]["status"] == "pending_payment" and o["order"]["total_paise"] == total and o["payment"] == {"mode": "mock", "amount_paise": total, "currency": "INR", "razorpay_order_id": None}
+    assert o["order"]["status"] == "pending_payment" and o["order"]["total_paise"] == total and o["payment"] == {"mode": "mock", "amount_paise": total, "currency": "INR", "razorpay_order_id": None, "razorpay_key_id": None}
     # reserved stock is held back from the catalog
     assert _by_sku(c, a["sku"])["available_qty"] in (18, 20)  # catalog may be cached for a moment
     paid = c.post(f"{API}/orders/{o['order']['id']}/pay/mock", headers=h).json()

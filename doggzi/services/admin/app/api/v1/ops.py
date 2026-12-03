@@ -123,9 +123,18 @@ def uncancel(sid: uuid.UUID, to: str, who: Staff = Depends(staff), up: Upstream 
     return _so_action("uncancel", "Undo: restored", sid, who, up, db, to=to)
 
 
-@router.post("/orders/{sid}/refund", summary="ADMIN only. Test mode: recorded, no money moves")
-def refund(sid: uuid.UUID, who: Staff = Depends(admin_only), up: Upstream = Depends(get_upstream), db: Session = Depends(get_db)) -> dict:
-    return _so_action("refund", "Refunded", sid, who, up, db)
+class RefundIn(BaseModel):
+    amount_paise: int | None = Field(default=None, gt=0, description="Omit for a full refund of this sub-order")
+    reason: str = Field(default="Refunded from admin", min_length=1, max_length=300)
+
+
+@router.post("/orders/{sid}/refund", summary="ADMIN only. Full or partial, with a reason. Through Razorpay once live keys are set.")
+def refund(sid: uuid.UUID, body: RefundIn = RefundIn(), who: Staff = Depends(admin_only), up: Upstream = Depends(get_upstream), db: Session = Depends(get_db)) -> dict:
+    r = up.post("market", f"/sub-orders/{sid}/refund", {"amount_paise": body.amount_paise, "reason": body.reason, "created_by": who.phone(who.user.phone)})
+    note = f" — {body.reason}" if body.reason != RefundIn.model_fields["reason"].default else ""
+    record(db, who, "Orders", f"Refunded {r['ref']} ({r['order_ref']})" + (f" · {inr(r['refunded_paise'])}" if r.get("refunded_paise") else "") + note,
+           target=r["ref"], before=SO_LABEL.get(r.get("before", ""), r.get("before")), after="Refunded")
+    return sub(r, who)
 
 
 @router.post("/orders/{sid}/nudge", summary="WhatsApp the store")
