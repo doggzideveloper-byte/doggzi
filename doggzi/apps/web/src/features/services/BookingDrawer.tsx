@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { CouponField, Loading, Skeleton, UseMyLocationButton, type AppliedCoupon } from "@/design-system/components";
+import { AddressMap } from "@/design-system/components/AddressMap";
 import { css } from "@/design-system/motion";
-import { PRICE_NOTE, SERVICEABLE_PINCODES } from "@/content/services";
+import { PRICE_NOTE } from "@/content/services";
 import { skuForScene } from "@/content/illustrations";
 import { track } from "@/lib/analytics";
 import { addrText, cityFor } from "@/lib/address";
+import { addresses as savedAddresses } from "@/lib/api/addresses";
 import { ApiError, isUnreachable } from "@/lib/api/client";
 import { auth } from "@/lib/api/auth";
 import { booking, type Address } from "@/lib/api/booking";
+import { geo } from "@/lib/api/geo";
 import { petProfile } from "@/lib/api/petProfile";
 import { inrPaise, istDate, istYmd, possessive } from "@/lib/format";
 import { passportStore, type Passport } from "@/lib/passport";
@@ -79,6 +82,19 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
     return { k: istYmd(d), wd: i === 0 ? "Today" : istDate(d, { weekday: "short" }), day: istDate(d, { day: "numeric" }), mon: istDate(d, { month: "short" }) };
   });
 
+  // Logged-in customers see their saved addresses from every device; guests keep the device-local list.
+  useEffect(() => {
+    if (!loggedIn) return;
+    savedAddresses.mine(session!.token).then((rows) => {
+      setAddrs((prev) => {
+        const fromServer: Address[] = rows.map((r) => ({ line1: r.line1, line2: r.line2 || undefined, landmark: r.landmark || undefined, city: r.city, pincode: r.pincode, lat: r.lat ?? undefined, lng: r.lng ?? undefined }));
+        const extra = prev.filter((p) => !fromServer.some((f) => f.line1 === p.line1 && f.pincode === p.pincode));
+        return [...fromServer, ...extra];
+      });
+    }).catch(() => { /* saved addresses are a convenience; a failed fetch just falls back to the local list */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loggedIn]);
+
   // Enter: panel slides in (side or bottom), focus the close button.
   useEffect(() => {
     panel.current?.querySelector<HTMLElement>("[data-close]")?.focus({ preventScroll: true });
@@ -133,17 +149,27 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
     if (pv) setStep(pv);
   };
 
+  const checkPin = async (pin: string) => {
+    if (!/^\d{6}$/.test(pin)) return;
+    try {
+      const r = await geo.serviceable(pin);
+      if (!r.serviceable) setAfErr(r.message || "We don’t come to this pincode yet. Ask us on WhatsApp.");
+    } catch {
+      // Advisory only: the booking still gets created against the service's own pincode check.
+    }
+  };
+
   const saveAddr = (e: React.FormEvent) => {
     e.preventDefault();
     if (!af.line1.trim() || !af.area.trim()) return setAfErr("Add your house/flat and area.");
     if (!/^\d{6}$/.test(af.pin)) return setAfErr("Enter a 6-digit pincode.");
-    if (!SERVICEABLE_PINCODES.includes(af.pin)) return setAfErr("We don’t come to this pincode yet. Ask us on WhatsApp.");
     const a: Address = { line1: af.line1.trim(), line2: af.area.trim(), landmark: af.landmark.trim() || undefined, city: cityFor(af.pin), pincode: af.pin, lat: coords?.lat, lng: coords?.lng };
     const list = [...addrs, a];
     addressesStore.set(list);
     setAddrs(list);
     setAddr(a);
     setAf({ line1: "", area: "", pin: "", landmark: "" });
+    if (loggedIn) savedAddresses.add(session!.token, { ...a, is_default: addrs.length === 0 }).catch(() => { /* best-effort sync */ });
   };
 
   const digits = phone.replace(/\D/g, "");
@@ -349,10 +375,13 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
                 <label className={s.fl}>House / flat<input className={s.in} value={af.line1} autoComplete="address-line1" onChange={(e) => { setAf({ ...af, line1: e.target.value }); setAfErr(null); }} /></label>
                 <label className={s.fl}>Area / sector<input className={s.in} value={af.area} autoComplete="address-line2" onChange={(e) => { setAf({ ...af, area: e.target.value }); setAfErr(null); }} /></label>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.625rem" }}>
-                  <label className={s.fl}>Pincode<input className={s.in} value={af.pin} inputMode="numeric" maxLength={6} autoComplete="postal-code" aria-invalid={!!afErr && /pincode/i.test(afErr)} onChange={(e) => { setAf({ ...af, pin: e.target.value.replace(/\D/g, "").slice(0, 6) }); setAfErr(null); }} /></label>
+                  <label className={s.fl}>Pincode<input className={s.in} value={af.pin} inputMode="numeric" maxLength={6} autoComplete="postal-code" aria-invalid={!!afErr && /pincode/i.test(afErr)}
+                    onChange={(e) => { setAf({ ...af, pin: e.target.value.replace(/\D/g, "").slice(0, 6) }); setAfErr(null); }} onBlur={() => checkPin(af.pin)} /></label>
                   <label className={s.fl}>Landmark (optional)<input className={s.in} value={af.landmark} onChange={(e) => { setAf({ ...af, landmark: e.target.value }); setAfErr(null); }} /></label>
                 </div>
                 {afErr && <p role="alert" className={s.err}>{afErr}</p>}
+                <AddressMap lat={coords?.lat ?? null} lng={coords?.lng ?? null} onMove={(lat, lng) => setCoords({ lat, lng })} />
+                <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--ink-75)" }}>Drag the pin if it's not quite right.</p>
                 <button type="submit" className={s.primary} style={{ height: "3rem", fontSize: "0.9375rem", boxShadow: "none" }}>Use this address</button>
               </form>
             </div>
