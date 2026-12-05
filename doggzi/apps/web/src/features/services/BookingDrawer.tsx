@@ -15,15 +15,15 @@ import { petProfile } from "@/lib/api/petProfile";
 import { inrPaise, istDate, istYmd, possessive } from "@/lib/format";
 import { passportStore, type Passport } from "@/lib/passport";
 import { isReduced } from "@/lib/reducedMotion";
-import { addressesStore, sessionStore, useSession } from "@/lib/session";
+import { addressesStore, guestStore, sessionStore, useSession } from "@/lib/session";
 import { createStore } from "@/lib/store";
 import { useSlots, type Item } from "./data";
 import { ServiceIllustration } from "./ServiceIllustration";
 import s from "./sv.module.css";
 
-const STEPS = ["cart", "slot", "address", "verify", "review", "done"] as const;
+const STEPS = ["cart", "slot", "address", "contact", "review", "done"] as const;
 type Step = (typeof STEPS)[number];
-const TITLES: Record<Step, string> = { cart: "Your cart", slot: "Pick a slot", address: "Where should we come?", verify: "Verify your phone", review: "Review & request", done: "Requested!" };
+const TITLES: Record<Step, string> = { cart: "Your cart", slot: "Pick a slot", address: "Where should we come?", contact: "Your details", review: "Review & request", done: "Requested!" };
 const demoBookings = createStore<unknown[]>("dz.bookings.demo", []);
 const jwtLive = (t: string) => {
   try {
@@ -58,11 +58,10 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
   const [afErr, setAfErr] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
+  const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [devCode, setDevCode] = useState("");
-  const [otp, setOtp] = useState("");
-  const [otpErr, setOtpErr] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [contactErr, setContactErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reqErr, setReqErr] = useState<string | null>(null);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
@@ -139,13 +138,13 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
   const next = () => {
     const i = STEPS.indexOf(step);
     let nx = STEPS[i + 1];
-    if (nx === "verify" && (loggedIn || local && !!sessionStore.get())) nx = "review";
+    if (nx === "contact" && loggedIn) nx = "review";
     setStep(nx);
   };
   const back = () => {
     const i = STEPS.indexOf(step);
     let pv = STEPS[i - 1];
-    if (pv === "verify" && (loggedIn || local && !!sessionStore.get())) pv = "address";
+    if (pv === "contact" && loggedIn) pv = "address";
     if (pv) setStep(pv);
   };
 
@@ -173,43 +172,22 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
   };
 
   const digits = phone.replace(/\D/g, "");
-  const sendOtp = async () => {
-    setOtpErr(null);
+  /** No OTP: a guest identity good for one booking. "Change number" is just calling this again. */
+  const submitContact = async () => {
+    setContactErr(null);
+    if (!name.trim()) return setContactErr("Add your name.");
+    if (!/^[6-9]\d{9}$/.test(digits)) return setContactErr("Enter a valid 10-digit mobile number.");
     if (local) {
-      setDevCode(String(Math.floor(100000 + Math.random() * 900000)));
-      setOtpSent(true);
-      setOtp("");
-      return;
-    }
-    setBusy(true);
-    try {
-      const r = await auth.requestOtp(`+91${digits}`);
-      setDevCode(r.dev_code || "");
-      setOtpSent(true);
-      setOtp("");
-    } catch (e) {
-      setOtpErr(e instanceof ApiError && e.status === 429 ? "Too many codes. Wait a minute and try again." : e instanceof Error ? e.message : "Couldn't send the code.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const verify = async () => {
-    setOtpErr(null);
-    if (local) {
-      if (otp !== devCode) return setOtpErr("That code doesn’t match. Try again.");
-      sessionStore.set({ token: "demo", user: { id: crypto.randomUUID?.() || String(Date.now()), phone: `+91${digits}`, role: "USER" } });
+      guestStore.set({ token: "demo-guest", guest: { id: "demo", name: name.trim(), phone: `+91${digits}`, email: email.trim() || null } });
       return setStep("review");
     }
     setBusy(true);
     try {
-      const r = await auth.verifyOtp(`+91${digits}`, otp);
-      sessionStore.set({ token: r.access_token, user: r.user });
-      // The guest passport is claimed by the new user.
-      const g = passportStore.get()?.guest_token;
-      if (g) await petProfile.claim(r.access_token, g).catch(() => undefined);
+      const r = await auth.guestToken(name.trim(), `+91${digits}`, email.trim() || undefined);
+      guestStore.set({ token: r.access_token, guest: r.guest });
       setStep("review");
     } catch (e) {
-      setOtpErr(e instanceof ApiError && e.status === 400 ? "That code doesn’t match. Try again." : e instanceof Error ? e.message : "Couldn't verify.");
+      setContactErr(e instanceof Error ? e.message : "Couldn't save your details. Try again.");
     } finally {
       setBusy(false);
     }
@@ -231,22 +209,31 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
     if (local) {
       demoBookings.set((l) => [...l, { id: crypto.randomUUID?.() || String(Date.now()), pet: pet.name, items: items.map((i) => i.slug), slot, address: addr, status: "requested", total_paise_client: total, created_at: new Date().toISOString() }]);
       track("booking_requested", { items: items.length, demo: true });
+      guestStore.set(null);
       onBooked();
       return setStep("done");
     }
+    const guestInfo = guestStore.get();
+    const token = sessionStore.get()?.token || guestInfo?.token;
+    if (!token) { setBusy(false); setReqErr("Something went wrong. Please start again."); return setStep("contact"); }
     setBusy(true);
     try {
       const petId = await ensurePetId();
-      const b = await booking.create(sessionStore.get()!.token, { pet_id: petId, slot_id: slot!.id, item_slugs: items.map((i) => i.slug), address: addr!, coupon_code: coupon?.code, client_total_paise: total });
+      const b = await booking.create(token, {
+        pet_id: petId, slot_id: slot!.id, item_slugs: items.map((i) => i.slug), address: addr!, coupon_code: coupon?.code, client_total_paise: total,
+        ...(guestInfo ? { customer_name: guestInfo.guest.name, customer_email: guestInfo.guest.email || undefined } : {}),
+      });
       setServerTotal(b.total_paise);
       track("booking_requested", { items: items.length, booking_id: b.id });
+      guestStore.set(null);
       onBooked();
       setStep("done");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         sessionStore.set(null);
-        setStep("verify");
-        setOtpErr("Your login expired. Verify your phone again.");
+        guestStore.set(null);
+        setStep("contact");
+        setContactErr("Your session expired. Enter your details again.");
       } else if (e instanceof ApiError && e.status === 409) {
         setReqErr("That slot just filled up. Pick another time.");
         setSlot(null);
@@ -262,7 +249,7 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
     cart: { label: "Choose a slot →", dis: !items.length, fn: next },
     slot: { label: "Continue →", dis: !(date && slot), fn: next },
     address: { label: "Continue →", dis: !addr, fn: next },
-    verify: otpSent ? { label: busy ? "Checking…" : "Verify →", dis: otp.length !== 6 || busy, fn: verify } : { label: busy ? "Sending…" : "Send code", dis: !/^[6-9]\d{9}$/.test(digits) || busy, fn: sendOtp },
+    contact: { label: busy ? "Saving…" : "Continue →", dis: busy, fn: submitContact },
     review: { label: busy ? "Requesting…" : "Request booking", dis: busy, fn: request },
     done: { label: "Done", dis: false, fn: close },
   }[step];
@@ -387,23 +374,17 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
             </div>
           )}
 
-          {step === "verify" && (
+          {step === "contact" && (
             <div style={{ display: "flex", flexDirection: "column", gap: "0.875rem" }}>
-              <p style={{ margin: 0, fontSize: "0.9375rem", lineHeight: 1.5 }}>We'll text a 6-digit code to confirm it's you. {possessive(pet.name)} passport is saved to your number.</p>
+              <p style={{ margin: 0, fontSize: "0.9375rem", lineHeight: 1.5 }}>No account needed -- just a few details so we can reach you about {possessive(pet.name)} visit.</p>
+              <label className={s.fl}>Name<input className={s.in} value={name} autoComplete="name" onChange={(e) => { setName(e.target.value); setContactErr(null); }} /></label>
               <label className={s.fl}>Mobile number
                 <span className={s.phone}><span aria-hidden="true" style={{ padding: "0 0.25rem 0 1rem", fontWeight: 600 }}>+91</span>
-                  <input type="tel" inputMode="numeric" maxLength={11} value={phone} autoComplete="tel-national" placeholder="98765 43210" onChange={(e) => { setPhone(e.target.value.replace(/[^\d ]/g, "")); setOtpErr(null); setOtpSent(false); }} />
+                  <input type="tel" inputMode="numeric" maxLength={11} value={phone} autoComplete="tel-national" placeholder="98765 43210" onChange={(e) => { setPhone(e.target.value.replace(/[^\d ]/g, "")); setContactErr(null); }} />
                 </span>
               </label>
-              {otpSent && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
-                  {devCode && <p role="status" className={s.dev}>Dev only: console OTP provider sent <strong style={{ fontFamily: "var(--font-accent)", letterSpacing: ".2em" }}>{devCode}</strong></p>}
-                  <label className={s.fl}>6-digit code
-                    <input className={s.otp} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => { setOtp(e.target.value.replace(/\D/g, "").slice(0, 6)); setOtpErr(null); }} />
-                  </label>
-                </div>
-              )}
-              {otpErr && <p role="alert" className={s.err}>{otpErr}</p>}
+              <label className={s.fl}>Email (optional)<input className={s.in} type="email" value={email} autoComplete="email" onChange={(e) => { setEmail(e.target.value); setContactErr(null); }} /></label>
+              {contactErr && <p role="alert" className={s.err}>{contactErr}</p>}
             </div>
           )}
 
@@ -415,12 +396,17 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
                   ["Services", items.map((i) => i.name).join(", ")],
                   ["Slot (IST)", selDate && slot ? `${selDate.wd} ${selDate.day} ${selDate.mon}, ${slot.label}` : "—"],
                   ["Address", addr ? addrText(addr) : "—"],
-                  ["Phone", sessionStore.get()?.user.phone || "—"],
                 ].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+                <div>
+                  <dt>Phone</dt>
+                  <dd>{sessionStore.get()?.user.phone || guestStore.get()?.guest.phone || "—"}
+                    {!loggedIn && <button type="button" onClick={() => setStep("contact")} style={{ marginLeft: "0.625rem", font: "inherit", fontWeight: 600, textDecoration: "underline", background: "none", border: 0, cursor: "pointer", color: "inherit" }}>Change number</button>}
+                  </dd>
+                </div>
               </dl>
               {!local && (
                 <div style={{ marginTop: "0.875rem" }}>
-                  <CouponField scope="services" subtotalPaise={total} token={sessionStore.get()?.token ?? null} applied={coupon} onApplied={setCoupon} />
+                  <CouponField scope="services" subtotalPaise={total} token={sessionStore.get()?.token ?? guestStore.get()?.token ?? null} applied={coupon} onApplied={setCoupon} />
                 </div>
               )}
               {coupon && <p style={{ margin: "0.625rem 0 0", fontSize: "0.9375rem", fontWeight: 600 }}>Payable: {inrPaise(payable)} <span style={{ fontWeight: 500, color: "var(--ink-75)" }}>(was {inrPaise(total)})</span></p>}
@@ -440,7 +426,7 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
         </div>
 
         <div className={s.foot}>
-          {step !== "done" && step !== "verify" && (
+          {step !== "done" && step !== "contact" && (
             <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.1 }}>
               <span style={{ fontSize: "0.75rem", fontWeight: 500 }}>Total</span>
               <span ref={totalEl} aria-live="polite" style={{ fontFamily: "var(--font-accent)", fontWeight: 700, fontSize: "1.625rem", fontVariantNumeric: "tabular-nums" }} />

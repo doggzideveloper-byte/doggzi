@@ -21,6 +21,8 @@ router = APIRouter(prefix="/orders", tags=["orders"])
 @router.post("", response_model=OrderCreatedOut, status_code=status.HTTP_201_CREATED, summary="Price on the server, check delivery, reserve stock")
 def create_order(body: OrderIn, user: AuthUser = Depends(get_user), db: Session = Depends(get_db)) -> OrderCreatedOut:
     s = get_settings()
+    if user.is_guest and not (body.customer_name or "").strip():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Add your name to check out as a guest")
     qty: dict[uuid.UUID, int] = defaultdict(int)
     for line in body.lines:
         qty[line.listing_id] += line.qty
@@ -58,7 +60,9 @@ def create_order(body: OrderIn, user: AuthUser = Depends(get_user), db: Session 
         total -= discount
 
     order = Order(id=order_id, user_id=user.id, address_json=body.address.model_dump(), total_paise=total, discount_paise=discount, coupon_code=coupon_code,
-                  status="pending_payment", payment_mode=s.payments_mode, lines_json=lines, customer_phone=user.phone or None, pet_snapshot=body.pet.model_dump() if body.pet else None)
+                  status="pending_payment", payment_mode=s.payments_mode, lines_json=lines, customer_phone=user.phone or None,
+                  customer_name=(body.customer_name or "").strip() or None, customer_email=(body.customer_email or "").strip() or None,
+                  is_guest=user.is_guest, phone_verified=not user.is_guest, pet_snapshot=body.pet.model_dump() if body.pet else None)
     db.add(order)
     db.flush()
     minutes = s.reservation_minutes_live if s.payments_mode == "razorpay" else s.reservation_minutes
@@ -160,6 +164,8 @@ def finalize_paid(db: Session, o: Order) -> None:
             db.add(SubOrderItem(sub_order_id=so.id, listing_id=lid, qty=line["qty"], price_paise_at_order=line["price_paise"]))
     db.execute(delete(StockReservation).where(StockReservation.order_id == o.id))
     o.status = "paid"
+    if o.is_guest:
+        o.phone_verified = True  # a captured payment is proof enough; no OTP was ever sent
     # Each store hears about its sub-order (WhatsApp + the Vendor panel rings on its next poll).
     for vid in groups:
         v = next(x.vendor for x in listings.values() if x.vendor_id == vid)

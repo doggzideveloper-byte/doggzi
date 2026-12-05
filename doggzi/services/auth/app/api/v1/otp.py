@@ -1,5 +1,6 @@
 import re
 import secrets
+import uuid
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -9,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from ...core import ratelimit
 from ...core.config import get_settings
-from ...core.security import AuthUser, get_user, hash_code, issue_token
+from ...core.linking import link_guest_orders
+from ...core.security import AuthUser, get_user, hash_code, issue_guest_token, issue_token
 from ...core.time import utcnow
 from ...db import get_db
 from ...models import OtpCode, User
@@ -57,6 +59,37 @@ class UserOut(BaseModel):
     id: str
     phone: str
     role: str
+
+
+def _norm_name(v: str) -> str:
+    v = (v or "").strip()
+    if not (1 <= len(v) <= 80):
+        raise ValueError("Enter a name")
+    return v
+
+
+class GuestIn(BaseModel):
+    """No OTP: a lightweight, editable identity for guest checkout."""
+
+    name: str
+    phone: str
+    email: str | None = None
+    _n = field_validator("name")(lambda cls, v: _norm_name(v))
+    _p = field_validator("phone")(lambda cls, v: _norm_phone(v))
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str | None) -> str | None:
+        v = (v or "").strip() or None
+        if v and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
+            raise ValueError("Enter a valid email")
+        return v
+
+
+class GuestOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    guest: dict
 
 
 class TokenOut(BaseModel):
@@ -118,7 +151,21 @@ def verify_otp(body: OtpVerifyIn, db: Session = Depends(get_db)) -> TokenOut:
         db.add(user)
     db.commit()
     db.refresh(user)
+    link_guest_orders(user.phone, user.id)  # any earlier guest checkouts with this phone are now theirs
     return TokenOut(access_token=issue_token(user.id, user.phone, user.role), user=UserOut(id=str(user.id), phone=user.phone, role=user.role))
+
+
+@router.post("/guest", response_model=GuestOut, summary="No OTP: a guest identity for checkout")
+def guest_token(body: GuestIn, request: Request) -> GuestOut:
+    """Re-callable any time before paying ("Change number"): each call mints a fresh guest id, so an
+    edited phone just becomes a new, unrelated guest identity -- nothing to update in place."""
+    s = get_settings()
+    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
+    if not ratelimit.hit(f"guest:ip:{ip}", s.guest_requests_per_ip, s.guest_rate_window_seconds):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Try again in a few minutes.")
+    guest_id = uuid.uuid4()
+    return GuestOut(access_token=issue_guest_token(guest_id, body.phone, body.name),
+                    guest={"id": str(guest_id), "name": body.name, "phone": body.phone, "email": body.email})
 
 
 @router.get("/me", response_model=UserOut)

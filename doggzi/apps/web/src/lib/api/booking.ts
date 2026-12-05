@@ -29,13 +29,15 @@ export interface Booking {
   items: { slug: string; name: string; price_paise_at_booking: number }[];
   notes: string | null;
   created_at: string;
+  is_guest: boolean;
+  phone_verified: boolean;
 }
 
 const S = "booking";
 export const booking = {
   catalog: (petType: PetType) => api<{ items: ServiceItem[] }>(S, `/catalog?pet_type=${petType}`),
   slots: (date: string) => api<Slot[]>(S, `/slots?date=${date}`),
-  create: (token: string, body: { pet_id: string; slot_id: string; item_slugs: string[]; address: Address; notes?: string; coupon_code?: string; client_total_paise?: number }) =>
+  create: (token: string, body: { pet_id: string; slot_id: string; item_slugs: string[]; address: Address; notes?: string; coupon_code?: string; client_total_paise?: number; customer_name?: string; customer_email?: string }) =>
     api<Booking>(S, "/bookings", { body, token }),
   mine: (token: string) => api<Booking[]>(S, "/bookings/me", { token }),
 };

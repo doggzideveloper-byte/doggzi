@@ -127,8 +127,8 @@ def test_booking_only_for_your_own_pet(client):
     body = {"pet_id": pet, "slot_id": s["id"], "item_slugs": ["dental-cleaning"], "address": ADDR}
     r = client.post(f"{API}/bookings", json=body, headers=auth(token(user_id=stranger)))
     assert r.status_code == 403
-    # an unclaimed guest pet can't be booked until it's claimed
+    # an unclaimed guest pet has no owner to conflict with -- anyone holding its id may book it
     guest_pet = str(PETS.own(None))
-    assert client.post(f"{API}/bookings", json={**body, "pet_id": guest_pet}, headers=auth(token(user_id=owner))).status_code == 403
+    assert client.post(f"{API}/bookings", json={**body, "pet_id": guest_pet, "slot_id": _slot(client, i=5)["id"]}, headers=auth(token(user_id=owner))).status_code == 201
     assert client.post(f"{API}/bookings", json={**body, "pet_id": str(uuid.uuid4())}, headers=auth(token(user_id=owner))).status_code == 422
     assert client.post(f"{API}/bookings", json=body, headers=auth(token(user_id=owner))).status_code == 201

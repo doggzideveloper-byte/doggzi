@@ -62,6 +62,8 @@ class BookingIn(BaseModel):
     coupon_code: str | None = Field(default=None, max_length=32)
     # Ignored for pricing: the server always recomputes. Accepted only so mismatches can be spotted in logs.
     client_total_paise: int | None = None
+    customer_name: str | None = Field(default=None, max_length=80)
+    customer_email: str | None = Field(default=None, max_length=120)
 
 
 class BookingItemOut(BaseModel):
@@ -82,6 +84,8 @@ class BookingOut(BaseModel):
     items: list[BookingItemOut]
     notes: str | None
     created_at: datetime
+    is_guest: bool
+    phone_verified: bool
 
 
 class ItemCreate(BaseModel):

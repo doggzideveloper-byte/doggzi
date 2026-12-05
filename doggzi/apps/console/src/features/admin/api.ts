@@ -18,10 +18,11 @@ export interface Pet { name: string; type: "dog" | "cat"; breed: string | null }
 export interface BookingCard {
   id: string; ref: string; column: Col; status: string; job_step: string | null; dispatch_status: string; pet: Pet; services: string[]; total_paise: number;
   slot_start: string; slot_end: string; area: string; pincode: string; provider: { id: string; name: string } | null; offer_expires_at: string | null;
-  customer_phone: string; user_id: string; pay: string; overdue: boolean; created_at: string; before?: Col; before_provider?: { id: string; name: string } | null;
+  customer_phone: string; user_id: string; is_guest: boolean; phone_verified: boolean; pay: string; overdue: boolean; created_at: string; before?: Col; before_provider?: { id: string; name: string } | null;
 }
 export interface SubOrder {
   id: string; ref: string; order_id: string; order_ref: string; status: string; status_label: string; reject_reason: string | null; user_id: string; customer_phone: string;
+  is_guest: boolean; phone_verified: boolean;
   pet: Pet | null; area: string; vendor_id: string; vendor: string; subtotal_paise: number; delivery_fee_paise: number; total_paise: number; payment_mode: string;
   items: { name: string; sku: string; qty: number; price_paise: number }[]; placed_at: string; sla_due_at: string | null; accepted_at: string | null; deliver_by: string | null;
   payout_status: string; refund_status: string; refunded_paise: number | null; refund_reason: string | null; before?: string;

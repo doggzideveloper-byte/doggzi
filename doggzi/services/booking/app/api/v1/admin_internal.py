@@ -81,7 +81,7 @@ def _card(db: Session, b: Booking, providers: dict | None = None) -> dict:
         "pet": b.pet_snapshot or {}, "pet_id": str(b.pet_id), "services": [bi.item.name for bi in b.items], "total_paise": b.total_paise,
         "slot_start": start.isoformat(), "slot_end": aware(b.slot.ends_at).isoformat(), "area": ", ".join(x for x in [a.get("line2"), a.get("city")] if x), "pincode": a.get("pincode"),
         "provider": {"id": str(p.id), "name": p.name} if p else None, "offer_expires_at": aware(o.expires_at).isoformat() if o else None,
-        "customer_phone": b.customer_phone, "user_id": str(b.user_id), "pay": pay, "overdue": overdue, "notes": b.notes,
+        "customer_phone": b.customer_phone, "user_id": str(b.user_id), "is_guest": b.is_guest, "phone_verified": b.phone_verified, "pay": pay, "overdue": overdue, "notes": b.notes,
         "created_at": aware(b.created_at).isoformat(),
     }
 

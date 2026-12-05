@@ -53,7 +53,8 @@ def _so(so: SubOrder) -> dict:
     a = o.address_json or {}
     return {
         "id": str(so.id), "ref": so_ref(so), "order_id": str(o.id), "order_ref": order_ref(o), "status": so.status, "reject_reason": so.reject_reason,
-        "user_id": str(o.user_id), "customer_phone": o.customer_phone, "pet": o.pet_snapshot, "area": ", ".join(x for x in [a.get("line2"), a.get("city")] if x),
+        "user_id": str(o.user_id), "customer_phone": o.customer_phone, "is_guest": o.is_guest, "phone_verified": o.phone_verified,
+        "pet": o.pet_snapshot, "area": ", ".join(x for x in [a.get("line2"), a.get("city")] if x),
         "vendor_id": str(so.vendor_id), "vendor": so.vendor.name, "subtotal_paise": so.subtotal_paise, "delivery_fee_paise": so.delivery_fee_paise,
         "total_paise": so.subtotal_paise + so.delivery_fee_paise, "commission_paise": so.commission_paise, "payment_mode": o.payment_mode,
         "items": [{"name": i.listing.product.name, "sku": i.listing.sku, "qty": i.qty, "price_paise": i.price_paise_at_order} for i in so.items],

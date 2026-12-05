@@ -34,11 +34,12 @@ def get_pet_lookup() -> PetLookup:
 
 
 def require_own_pet(lookup: PetLookup, pet_id: uuid.UUID, user_id: uuid.UUID) -> dict:
-    """Returns the pet snapshot {name, type, breed} when the pet is the user's own."""
+    """Returns the pet snapshot {name, type, breed} when the pet is the user's own. An unclaimed
+    guest pet (no owner yet) is bookable by whoever currently holds it -- guest checkout included --
+    the same trust model pet-profile already uses for its own guest pet reads."""
     pet = lookup.get(pet_id)
     if pet is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown pet")
-    if pet["owner_user_id"] != user_id:
-        # Includes unclaimed guest pets: the passport must be claimed (after OTP) before booking.
+    if pet["owner_user_id"] is not None and pet["owner_user_id"] != user_id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You can only book for your own pet")
     return {"name": pet.get("name"), "type": pet.get("type"), "breed": pet.get("breed")}

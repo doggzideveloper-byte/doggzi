@@ -65,4 +65,5 @@ def sub_order_out(so: SubOrder) -> SubOrderOut:
 
 def order_out(o: Order) -> OrderOut:
     return OrderOut(id=o.id, status=o.status, total_paise=o.total_paise, discount_paise=o.discount_paise, coupon_code=o.coupon_code,  # type: ignore[arg-type]
-                    address=o.address_json, created_at=aware(o.created_at), sub_orders=[sub_order_out(s) for s in o.sub_orders], lines=list(o.lines_json or []))
+                    address=o.address_json, created_at=aware(o.created_at), sub_orders=[sub_order_out(s) for s in o.sub_orders], lines=list(o.lines_json or []),
+                    is_guest=o.is_guest, phone_verified=o.phone_verified)

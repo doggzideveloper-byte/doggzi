@@ -89,6 +89,7 @@ export function Bookings() {
                     {k === "requested" && b.dispatch_status === "ops_queue" && <span className={s.line} data-tone="alert">No provider found · pick one with Reassign</span>}
                     <div className={s.chips}>
                       {b.overdue && <Chip kind="alert">Overdue</Chip>}
+                      {b.is_guest && <Chip kind={b.phone_verified ? "done" : "alert"}>{b.phone_verified ? "Verified by payment" : "Unverified"}</Chip>}
                       <span className={`wm-chip ${KIND[k] === "muted" ? s.chipMuted : ""}`} data-kind={KIND[k]}>{l}</span>
                       <span className="wm-chip" data-kind={b.pay.startsWith("Collected") ? "done" : k === "cancelled" ? undefined : "acc"}>{b.pay}</span>
                     </div>

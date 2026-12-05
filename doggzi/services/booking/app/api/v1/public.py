@@ -41,8 +41,10 @@ def slots(date_: date = Query(alias="date"), db: Session = Depends(get_db)) -> l
     return [slot_out(s) for s in ensure_slots(db, date_)]
 
 
-@router.post("/bookings", response_model=BookingOut, status_code=status.HTTP_201_CREATED, summary="Request a booking (login required)")
+@router.post("/bookings", response_model=BookingOut, status_code=status.HTTP_201_CREATED, summary="Request a booking (guest or logged in)")
 def create_booking(body: BookingIn, user: AuthUser = Depends(get_user), db: Session = Depends(get_db), pets: PetLookup = Depends(get_pet_lookup)) -> BookingOut:
+    if user.is_guest and not (body.customer_name or "").strip():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Add your name to book as a guest")
     pet = require_own_pet(pets, body.pet_id, user.id)
     slugs = list(dict.fromkeys(body.item_slugs))
     items = {i.slug: i for i in db.scalars(select(ServiceItem).where(ServiceItem.slug.in_(slugs), ServiceItem.is_active.is_(True)))}
@@ -77,7 +79,9 @@ def create_booking(body: BookingIn, user: AuthUser = Depends(get_user), db: Sess
         total -= discount
 
     b = Booking(id=booking_id, user_id=user.id, pet_id=body.pet_id, slot_id=slot.id, address_json=body.address.model_dump(), status="requested", total_paise=total,
-                discount_paise=discount, coupon_code=coupon_code, notes=body.notes, customer_phone=user.phone or None, pet_snapshot=pet, pay_after_service=True)
+                discount_paise=discount, coupon_code=coupon_code, notes=body.notes, customer_phone=user.phone or None,
+                customer_name=(body.customer_name or "").strip() or None, customer_email=(body.customer_email or "").strip() or None,
+                is_guest=user.is_guest, phone_verified=not user.is_guest, pet_snapshot=pet, pay_after_service=True)
     db.add(b)
     db.flush()
     for s in slugs:

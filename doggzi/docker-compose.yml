@@ -57,6 +57,8 @@ services:
       ADMIN_PHONES: ${ADMIN_PHONES:-}
       SESSION_REDIS_URL: redis://redis:6379/5
       SEED_DEMO: ${SEED_DEMO:-false}
+      MARKET_URL: http://market:8000
+      BOOKING_URL: http://booking:8000
     depends_on: { postgres: { condition: service_healthy }, notification: { condition: service_started } }
 
   booking:

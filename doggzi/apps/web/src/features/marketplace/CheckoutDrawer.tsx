@@ -15,13 +15,13 @@ import { inrPaise, possessive } from "@/lib/format";
 import type { Passport } from "@/lib/passport";
 import { isReduced } from "@/lib/reducedMotion";
 import { openRazorpayCheckout } from "@/lib/razorpay";
-import { addressesStore, sessionStore, useSession } from "@/lib/session";
+import { addressesStore, guestStore, sessionStore, useSession } from "@/lib/session";
 import { cartId, demoOrders, distanceKm, type CartLine } from "./data";
 import s from "./mk.module.css";
 
-const STEPS = ["cart", "address", "verify", "pay", "done"] as const;
+const STEPS = ["cart", "address", "contact", "pay", "done"] as const;
 type Step = (typeof STEPS)[number];
-const TITLES: Record<Step, string> = { cart: "Your cart", address: "Deliver to", verify: "Verify your phone", pay: "Review & pay", done: "Order placed" };
+const TITLES: Record<Step, string> = { cart: "Your cart", address: "Deliver to", contact: "Your details", pay: "Review & pay", done: "Order placed" };
 export const TRACK = ["Placed", "Accepted", "Packed", "Out for delivery", "Delivered"];
 const TRACK_STATUS = ["placed", "accepted", "packed", "out_for_delivery", "delivered"];
 const jwtLive = (t: string) => {
@@ -53,11 +53,10 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
   const [afErr, setAfErr] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
+  const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [devCode, setDevCode] = useState("");
-  const [otp, setOtp] = useState("");
-  const [otpErr, setOtpErr] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [contactErr, setContactErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [payErr, setPayErr] = useState<string | null>(null);
   const [order, setOrder] = useState<MOrder | null>(null);
@@ -134,15 +133,15 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
       stamp.current.animate([{ transform: "scale(1.7) rotate(-18deg)", opacity: 0 }, { transform: "scale(1) rotate(-6deg)", opacity: 1 }], { duration: 480, easing: css.bouncy });
   }, [step]);
 
-  const skipVerify = loggedIn || (local && !!sessionStore.get());
+  const skipContact = loggedIn;
   const next = () => {
     let nx = STEPS[STEPS.indexOf(step) + 1];
-    if (nx === "verify" && skipVerify) nx = "pay";
+    if (nx === "contact" && skipContact) nx = "pay";
     setStep(nx);
   };
   const back = () => {
     let pv = STEPS[STEPS.indexOf(step) - 1];
-    if (pv === "verify" && skipVerify) pv = "address";
+    if (pv === "contact" && skipContact) pv = "address";
     if (pv) setStep(pv);
   };
 
@@ -170,39 +169,22 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
   };
 
   const digits = phone.replace(/\D/g, "");
-  const sendOtp = async () => {
-    setOtpErr(null);
+  /** No OTP: a guest identity good for one checkout. "Change number" is just calling this again. */
+  const submitContact = async () => {
+    setContactErr(null);
+    if (!name.trim()) return setContactErr("Add your name.");
+    if (!/^[6-9]\d{9}$/.test(digits)) return setContactErr("Enter a valid 10-digit mobile number.");
     if (local) {
-      setDevCode(String(Math.floor(100000 + Math.random() * 900000)));
-      setOtpSent(true);
-      return setOtp("");
-    }
-    setBusy(true);
-    try {
-      const r = await auth.requestOtp(`+91${digits}`);
-      setDevCode(r.dev_code || "");
-      setOtpSent(true);
-      setOtp("");
-    } catch (e) {
-      setOtpErr(e instanceof ApiError && e.status === 429 ? "Too many codes. Wait a minute and try again." : e instanceof Error ? e.message : "Couldn't send the code.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const verify = async () => {
-    setOtpErr(null);
-    if (local) {
-      if (otp !== devCode) return setOtpErr("That code doesn’t match. Try again.");
-      sessionStore.set({ token: "demo", user: { id: crypto.randomUUID?.() || String(Date.now()), phone: `+91${digits}`, role: "USER" } });
+      guestStore.set({ token: "demo-guest", guest: { id: "demo", name: name.trim(), phone: `+91${digits}`, email: email.trim() || null } });
       return setStep("pay");
     }
     setBusy(true);
     try {
-      const r = await auth.verifyOtp(`+91${digits}`, otp);
-      sessionStore.set({ token: r.access_token, user: r.user });
+      const r = await auth.guestToken(name.trim(), `+91${digits}`, email.trim() || undefined);
+      guestStore.set({ token: r.access_token, guest: r.guest });
       setStep("pay");
     } catch (e) {
-      setOtpErr(e instanceof ApiError && e.status === 400 ? "That code doesn’t match. Try again." : e instanceof Error ? e.message : "Couldn't verify.");
+      setContactErr(e instanceof Error ? e.message : "Couldn't save your details. Try again.");
     } finally {
       setBusy(false);
     }
@@ -216,33 +198,42 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
       const id = crypto.randomUUID?.() || String(Date.now());
       const o: MOrder = {
         id, status: "paid", total_paise: total, discount_paise: 0, coupon_code: null, address: addr as unknown as Record<string, string>, created_at: new Date().toISOString(), lines: [],
+        is_guest: true, phone_verified: true,
         sub_orders: groups.map((g) => ({ id: `${id}-${g.vendor.id}`, vendor: g.vendor, subtotal_paise: g.sub, delivery_fee_paise: g.fee, status: "placed", sla_due_at: null, items: g.lines.map((l) => ({ sku: l.item.sku, name: l.item.name, qty: l.qty, price_paise_at_order: l.item.price_paise })) })),
       };
       demoOrders.set((l) => [...l, o]);
       track("market_order_paid", { stores: groups.length, demo: true });
       setOrder(o);
+      guestStore.set(null);
       setBusy(false);
       onPaid();
       return setStep("done");
     }
+    const guestInfo = guestStore.get();
+    const token = sessionStore.get()?.token || guestInfo?.token;
+    if (!token) { setBusy(false); setPayErr("Something went wrong. Please start again."); return setStep("contact"); }
     try {
-      const token = sessionStore.get()!.token;
-      const created = await market.createOrder(token, { address: addr!, lines: lines.map((l) => ({ listing_id: l.listing_id, qty: l.qty })), coupon_code: coupon?.code, client_total_paise: total, pet: { name: pet.name, type: pet.type, breed: pet.breed || null } });
+      const created = await market.createOrder(token, {
+        address: addr!, lines: lines.map((l) => ({ listing_id: l.listing_id, qty: l.qty })), coupon_code: coupon?.code, client_total_paise: total,
+        pet: { name: pet.name, type: pet.type, breed: pet.breed || null },
+        ...(guestInfo ? { customer_name: guestInfo.guest.name, customer_email: guestInfo.guest.email || undefined } : {}),
+      });
       if (created.payment.mode === "mock") {
         const paid = await market.payMock(token, created.order.id, cartId());
         track("market_order_paid", { stores: paid.sub_orders.length, order_id: paid.id });
         setOrder(paid);
+        guestStore.set(null);
         onPaid();
         setStep("done");
         return;
       }
-      const u = sessionStore.get()!.user;
+      const contactPhone = sessionStore.get()?.user.phone || guestInfo?.guest.phone;
       await openRazorpayCheckout({
         keyId: created.payment.razorpay_key_id!,
         razorpayOrderId: created.payment.razorpay_order_id!,
         amountPaise: created.payment.amount_paise,
         description: `Doggzi Marketplace · ${groups.map((g) => g.vendor.name).join(", ")}`,
-        prefill: { contact: u.phone },
+        prefill: { contact: contactPhone, name: guestInfo?.guest.name, email: guestInfo?.guest.email || undefined },
         onSuccess: async (razorpay_payment_id, razorpay_signature) => {
           setPayErr(null);
           setBusy(true);
@@ -250,6 +241,7 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
             const paid = await market.payVerify(token, created.order.id, cartId(), { razorpay_payment_id, razorpay_signature });
             track("market_order_paid", { stores: paid.sub_orders.length, order_id: paid.id });
             setOrder(paid);
+            guestStore.set(null);
             onPaid();
             setStep("done");
           } catch (e) {
@@ -265,8 +257,9 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
       const d = e instanceof ApiError ? (e.detail as { code?: string; message?: string }) : null;
       if (e instanceof ApiError && e.status === 401) {
         sessionStore.set(null);
-        setStep("verify");
-        setOtpErr("Your login expired. Verify your phone again.");
+        guestStore.set(null);
+        setStep("contact");
+        setContactErr("Your session expired. Enter your details again.");
       } else if (d?.code === "not_serviceable") {
         setStep("address");
         setPayErr(d.message || "A store can't deliver there.");
@@ -281,7 +274,7 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
   const primary = {
     cart: { label: "Checkout →", dis: !count, fn: next },
     address: { label: "Continue →", dis: !addr || blocked.length > 0 || !count, fn: next },
-    verify: otpSent ? { label: busy ? "Checking…" : "Verify →", dis: otp.length !== 6 || busy, fn: verify } : { label: busy ? "Sending…" : "Send code", dis: !/^[6-9]\d{9}$/.test(digits) || busy, fn: sendOtp },
+    contact: { label: busy ? "Saving…" : "Continue →", dis: busy, fn: submitContact },
     pay: { label: busy ? "Confirming payment…" : `Pay ${inrPaise(payable)}`, dis: busy || !count, fn: pay },
     done: { label: "Keep shopping", dis: false, fn: close },
   }[step];
@@ -402,21 +395,17 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
             </div>
           )}
 
-          {step === "verify" && (
+          {step === "contact" && (
             <div style={{ display: "flex", flexDirection: "column", gap: "0.875rem" }}>
-              <p style={{ margin: 0, fontSize: "0.9375rem", lineHeight: 1.5 }}>We'll text a 6-digit code to confirm it's you.</p>
+              <p style={{ margin: 0, fontSize: "0.9375rem", lineHeight: 1.5 }}>No account needed -- just a few details so the store can reach you.</p>
+              <label className={s.fl}>Name<input className={s.in} value={name} autoComplete="name" onChange={(e) => { setName(e.target.value); setContactErr(null); }} /></label>
               <label className={s.fl}>Mobile number
                 <span className={s.phone}><span aria-hidden="true" style={{ padding: "0 0.25rem 0 1rem", fontWeight: 600 }}>+91</span>
-                  <input type="tel" inputMode="numeric" maxLength={11} value={phone} autoComplete="tel-national" placeholder="98765 43210" onChange={(e) => { setPhone(e.target.value.replace(/[^\d ]/g, "")); setOtpErr(null); setOtpSent(false); }} />
+                  <input type="tel" inputMode="numeric" maxLength={11} value={phone} autoComplete="tel-national" placeholder="98765 43210" onChange={(e) => { setPhone(e.target.value.replace(/[^\d ]/g, "")); setContactErr(null); }} />
                 </span>
               </label>
-              {otpSent && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
-                  {devCode && <p role="status" className={s.note}>Dev only: console OTP provider sent <strong style={{ fontFamily: "var(--font-accent)", letterSpacing: ".2em" }}>{devCode}</strong></p>}
-                  <label className={s.fl}>6-digit code<input className={s.otp} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => { setOtp(e.target.value.replace(/\D/g, "").slice(0, 6)); setOtpErr(null); }} /></label>
-                </div>
-              )}
-              {otpErr && <p role="alert" className={s.err}>{otpErr}</p>}
+              <label className={s.fl}>Email (optional)<input className={s.in} type="email" value={email} autoComplete="email" onChange={(e) => { setEmail(e.target.value); setContactErr(null); }} /></label>
+              {contactErr && <p role="alert" className={s.err}>{contactErr}</p>}
             </div>
           )}
 
@@ -426,13 +415,18 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
                 {[
                   ["Items", `${count} item${count === 1 ? "" : "s"} from ${groups.map((g) => g.vendor.name).join(", ")}`],
                   ["Deliver to", addr ? addrText(addr) : "—"],
-                  ["Phone", sessionStore.get()?.user.phone || "—"],
                   ["Estimate", DELIVERY_ESTIMATE],
                 ].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+                <div>
+                  <dt>Phone</dt>
+                  <dd>{sessionStore.get()?.user.phone || guestStore.get()?.guest.phone || "—"}
+                    {!loggedIn && <button type="button" onClick={() => setStep("contact")} style={{ marginLeft: "0.625rem", font: "inherit", fontWeight: 600, textDecoration: "underline", background: "none", border: 0, cursor: "pointer", color: "inherit" }}>Change number</button>}
+                  </dd>
+                </div>
               </dl>
               {!local && (
                 <div style={{ marginTop: "0.875rem" }}>
-                  <CouponField scope="marketplace" subtotalPaise={total} token={sessionStore.get()?.token ?? null} applied={coupon} onApplied={setCoupon} />
+                  <CouponField scope="marketplace" subtotalPaise={total} token={sessionStore.get()?.token ?? guestStore.get()?.token ?? null} applied={coupon} onApplied={setCoupon} />
                 </div>
               )}
               {coupon && <p style={{ margin: "0.625rem 0 0", fontSize: "0.9375rem", fontWeight: 600 }}>Payable: {inrPaise(payable)} <span style={{ fontWeight: 500, color: "var(--ink-75)" }}>(was {inrPaise(total)})</span></p>}
@@ -458,7 +452,7 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
         </div>
 
         <div className={s.foot}>
-          {step !== "done" && step !== "verify" && (
+          {step !== "done" && step !== "contact" && (
             <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.1 }}>
               <span style={{ fontSize: "0.75rem", fontWeight: 500 }}>Total</span>
               <span ref={totalEl} aria-live="polite" style={{ fontFamily: "var(--font-accent)", fontWeight: 700, fontSize: "1.625rem", fontVariantNumeric: "tabular-nums" }} />

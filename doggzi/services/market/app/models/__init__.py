@@ -164,6 +164,12 @@ class Order(TimestampMixin, Base):
     payment_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="mock")
     razorpay_order_id: Mapped[str | None] = mapped_column(String(64))
     customer_phone: Mapped[str | None] = mapped_column(String(16))
+    customer_name: Mapped[str | None] = mapped_column(String(80))
+    customer_email: Mapped[str | None] = mapped_column(String(120))
+    # Guest checkout (no OTP): phone_verified flips to true only once a real payment is captured for
+    # this order. Logged-in orders are already OTP-verified, so they default to true at creation.
+    is_guest: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    phone_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     pet_snapshot: Mapped[dict | None] = mapped_column(Json)  # {name, type, breed} shown on the vendor's card
     lines_json: Mapped[list] = mapped_column(Json, nullable=False, default=list)  # priced snapshot until payment
     sub_orders: Mapped[list["SubOrder"]] = relationship(lazy="selectin", order_by="SubOrder.created_at")

@@ -429,6 +429,8 @@ def collect(job_id: uuid.UUID, body: CollectIn, p: Provider = Depends(me), db: S
     if b.job_step != "completed":
         raise HTTPException(status.HTTP_409_CONFLICT, "Complete the service first")
     b.collected_mode = body.mode
+    if b.is_guest:
+        b.phone_verified = True  # payment collected is proof enough; no OTP was ever sent
     db.add(JobEvent(booking_id=b.id, provider_id=p.id, step="collected", meta={"mode": body.mode, "amount_paise": b.total_paise}))
     _finish(p, b)
     notify.send("whatsapp", b.customer_phone, STEP_WA["done"], {"mode": body.mode})

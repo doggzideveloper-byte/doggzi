@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
-from .api.v1 import admin, admin_internal, internal, provider, public
+from .api.v1 import admin, admin_internal, auth_internal, internal, provider, public
 from .core.config import get_settings
 
 PREFIX = "/api/booking"
@@ -43,6 +43,7 @@ v1.include_router(admin.router)
 v1.include_router(provider.router)
 v1.include_router(admin_internal.router)
 v1.include_router(internal.router)
+v1.include_router(auth_internal.router)
 app.include_router(v1)
 
 

@@ -68,6 +68,13 @@ class Booking(TimestampMixin, Base):
     notes: Mapped[str | None] = mapped_column(String(500))
     # Snapshots taken at booking time (the provider panel shows them without calling other services).
     customer_phone: Mapped[str | None] = mapped_column(String(16))
+    customer_name: Mapped[str | None] = mapped_column(String(80))
+    customer_email: Mapped[str | None] = mapped_column(String(120))
+    # Guest checkout (no OTP): phone_verified flips to true once the provider collects payment (there's
+    # no Razorpay-at-booking-time yet -- Services is pay-after-service). Logged-in bookings are already
+    # OTP-verified, so they default to true at creation.
+    is_guest: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    phone_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     pet_snapshot: Mapped[dict | None] = mapped_column(Json)  # {name, type, breed}
     # Dispatch + job (provider panel)
     dispatch_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")  # pending|offered|assigned|ops_queue|closed

@@ -137,6 +137,8 @@ class OrderIn(BaseModel):
     lines: list[OrderLineIn] = Field(min_length=1, max_length=50)
     coupon_code: str | None = Field(default=None, max_length=32)
     client_total_paise: int | None = None  # ignored for pricing
+    customer_name: str | None = Field(default=None, max_length=80)
+    customer_email: str | None = Field(default=None, max_length=120)
 
 
 class SubOrderItemOut(BaseModel):
@@ -184,6 +186,8 @@ class OrderOut(BaseModel):
     created_at: datetime
     sub_orders: list[SubOrderOut]
     lines: list[dict]
+    is_guest: bool
+    phone_verified: bool
 
 
 class OrderCreatedOut(BaseModel):

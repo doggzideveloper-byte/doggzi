@@ -14,6 +14,8 @@ export interface MOrder {
   id: string; status: "pending_payment" | "paid" | "cancelled" | "expired"; total_paise: number; discount_paise: number; coupon_code: string | null; address: Record<string, string>; created_at: string;
   sub_orders: { id: string; vendor: MVendor; subtotal_paise: number; delivery_fee_paise: number; status: SubStatus; sla_due_at: string | null; items: { sku: string; name: string; qty: number; price_paise_at_order: number }[] }[];
   lines: { listing_id: string; sku: string; name: string; qty: number; price_paise: number; vendor_id: string }[];
+  is_guest: boolean;
+  phone_verified: boolean;
 }
 export interface MFacet { key: string; label: string; count: number }
 export interface MBrowse { items: MListing[]; total: number; facets: { category: MFacet[]; price: MFacet[]; brand: MFacet[]; pet: MFacet[]; in_stock: number } }
@@ -28,7 +30,7 @@ export const market = {
   browse: (query: string) => api<MBrowse>(S, `/browse?${query}`),
   cart: (cartId: string) => api<MCart>(S, "/cart", { headers: cartHdr(cartId) }),
   setItem: (cartId: string, listing_id: string, qty: number) => api<MCart>(S, "/cart/items", { body: { listing_id, qty }, headers: cartHdr(cartId) }),
-  createOrder: (token: string, body: { address: MAddress; lines: { listing_id: string; qty: number }[]; coupon_code?: string; client_total_paise?: number; pet?: { name: string; type: PetType; breed?: string | null } }) =>
+  createOrder: (token: string, body: { address: MAddress; lines: { listing_id: string; qty: number }[]; coupon_code?: string; client_total_paise?: number; pet?: { name: string; type: PetType; breed?: string | null }; customer_name?: string; customer_email?: string }) =>
     api<{ order: MOrder; payment: MPayment }>(S, "/orders", { body, token }),
   payMock: (token: string, orderId: string, cartId: string) => api<MOrder>(S, `/orders/${orderId}/pay/mock`, { method: "POST", token, headers: cartHdr(cartId) }),
   payVerify: (token: string, orderId: string, cartId: string, body: { razorpay_payment_id: string; razorpay_signature: string }) =>

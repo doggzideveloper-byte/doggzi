@@ -10,6 +10,13 @@ import { forms } from "./forms";
 import { Act, Acts, AddBtns, Cell, SubTabs, TableModule, pulse, useAdmin, type Row } from "./kit";
 import s from "./adm.module.css";
 
+/** Only guest (no-OTP) orders/bookings carry any ambiguity about the phone -- a logged-in customer's
+ * phone was already OTP-verified, so the badge would just be noise there. */
+function VerifiedBadge({ isGuest, verified }: { isGuest: boolean; verified: boolean }) {
+  if (!isGuest) return null;
+  return <Chip kind={verified ? "done" : "alert"}>{verified ? "Verified by payment" : "Unverified"}</Chip>;
+}
+
 const istDT = (iso: string | null) => (iso ? `${istDayLabel(iso)} ${istTime(iso)}` : "—");
 const mmss = (ms: number) => { const t = Math.max(0, Math.ceil(ms / 1000)); return t >= 3600 ? `${Math.floor(t / 3600)}h ${Math.floor((t % 3600) / 60)}m` : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 const ENDED = ["delivered", "cancelled", "rejected", "missed"];
@@ -53,7 +60,7 @@ export function Orders() {
       id: o.id, fk: o.refund_status === "refunded" ? "refunded" : o.status, tone: needsOps || late ? "alert" : undefined, search: `${o.ref} ${o.order_ref} ${o.vendor} ${o.customer_phone} ${o.pet?.name || ""}`,
       cells: [
         <Cell main={o.ref} sub={o.order_ref} />,
-        <Cell main={o.pet?.name || "—"} sub={o.customer_phone} />,
+        <Cell main={o.pet?.name || "—"} sub={<>{o.customer_phone} <VerifiedBadge isGuest={o.is_guest} verified={o.phone_verified} /></>} />,
         <Cell main={o.vendor} sub={o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")} />,
         <b>{inr(o.total_paise)}</b>,
         <span className={`wm-chip ${SO_KIND[o.status] === "muted" ? s.chipMuted : ""}`} data-kind={o.refund_status === "refunded" ? "done" : SO_KIND[o.status]}>{o.status_label}{o.reject_reason ? ` · ${o.reject_reason}` : ""}</span>,

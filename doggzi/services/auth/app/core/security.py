@@ -20,6 +20,7 @@ class AuthUser:
     id: uuid.UUID
     phone: str
     role: str
+    is_guest: bool = False
 
 
 def _secret() -> str:
@@ -75,6 +76,14 @@ def get_user(authorization: str | None = Header(default=None)) -> AuthUser:
         return AuthUser(id=uuid.UUID(d["user_id"]), phone=d["phone"], role=d.get("role", "USER"))
     except (jwt.PyJWTError, KeyError, ValueError) as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token") from e
+
+
+def issue_guest_token(guest_id: uuid.UUID, phone: str, name: str) -> str:
+    """No OTP: a stateless identity for guest checkout. Nothing is persisted here -- the calling
+    service (market/booking) snapshots phone/name onto the order itself."""
+    now = utcnow()
+    ttl = timedelta(minutes=get_settings().guest_token_ttl_minutes)
+    return jwt.encode({"typ": "guest", "guest_id": str(guest_id), "phone": phone, "name": name, "iat": now, "exp": now + ttl}, _secret(), algorithm=ALG)
 
 
 def hash_code(phone: str, code: str) -> str:
