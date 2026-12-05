@@ -354,7 +354,7 @@ export default function MarketplacePage() {
           onClose={() => { setFiltersOpen(false); (lastFocus.current as HTMLElement | null)?.focus?.({ preventScroll: true }); }} />
       )}
       {drawer && (
-        <CheckoutDrawer narrow={narrow} lines={lines} byId={byId} pet={pet} isDemo={isDemo || !hasPet} offline={offline} setQty={setQty}
+        <CheckoutDrawer narrow={narrow} lines={lines} byId={byId} pet={pet} isDemo={isDemo} offline={offline} setQty={setQty}
           onPaid={() => cartStore.set([])}
           onClose={() => { setDrawer(false); (lastFocus.current as HTMLElement | null)?.focus?.({ preventScroll: true }); }} />
       )}

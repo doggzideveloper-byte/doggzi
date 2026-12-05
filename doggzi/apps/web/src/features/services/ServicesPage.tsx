@@ -252,7 +252,7 @@ export default function ServicesPage() {
       </button>
 
       {drawer && (
-        <Suspense fallback={null}><BookingDrawer narrow={narrow} items={cartItems} pet={pet} isDemo={isDemo || !hasPet} offline={offline}
+        <Suspense fallback={null}><BookingDrawer narrow={narrow} items={cartItems} pet={pet} isDemo={isDemo} offline={offline}
           onRemove={(slug) => cartStore.set((c) => c.filter((x) => x !== slug))}
           onBooked={() => cartStore.set([])}
           onClose={closeCart} /></Suspense>
