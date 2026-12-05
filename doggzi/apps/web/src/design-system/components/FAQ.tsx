@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { FAQ_SETS, type FaqSet } from "@/content/explore-content";
+import { showDrafts } from "@/lib/env";
 import { Badge } from "./Badge";
 import { useReveal } from "./useReveal";
 import s from "./FAQ.module.css";
 
-/** Accordion (one open at a time, "+" rotates to "×") with FAQPage JSON-LD. All answers are drafts until confirmed. */
+/** Accordion (one open at a time, "+" rotates to "×") with FAQPage JSON-LD. Questions still marked
+ * `draft` (answer not yet confirmed) are hidden on doggzi.com and shown only on demo/dev. */
 export function FAQ({ set = "explore", heading = "Good questions" }: { set?: FaqSet; heading?: string }) {
-  const list = FAQ_SETS[set];
+  const all = FAQ_SETS[set];
+  const list = showDrafts ? all : all.filter((f) => !f.draft);
   const [open, setOpen] = useState(-1);
   const sec = useRef<HTMLElement>(null);
   useReveal(sec, { threshold: 0.08, deps: [set] });
@@ -30,7 +33,7 @@ export function FAQ({ set = "explore", heading = "Good questions" }: { set?: Faq
       <div data-ri="" className={s.head}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.625rem" }}>
           <Badge>FAQ</Badge>
-          <Badge tone="draft">Draft answers — confirm before launch</Badge>
+          {showDrafts && all.some((f) => f.draft) && <Badge tone="draft">Draft answers — confirm before launch</Badge>}
         </div>
         <h2 id={`faq-${set}-h`} className="dz-h2">{heading}</h2>
       </div>

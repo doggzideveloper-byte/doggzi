@@ -8,6 +8,7 @@ import { track } from "@/lib/analytics";
 import { addrText, cityFor } from "@/lib/address";
 import { addresses as savedAddresses } from "@/lib/api/addresses";
 import { ApiError, isUnreachable } from "@/lib/api/client";
+import { showDrafts } from "@/lib/env";
 import { auth } from "@/lib/api/auth";
 import { geo } from "@/lib/api/geo";
 import { market, type MAddress, type MListing, type MOrder, type MVendor } from "@/lib/api/market";
@@ -363,7 +364,7 @@ export function CheckoutDrawer({ narrow, lines, byId, pet, isDemo, offline, setQ
                   );
                 })}
               </div>
-              {count > 0 && <p style={{ margin: "0.75rem 0 0", fontSize: "0.8125rem", color: "rgba(20,18,16,.7)" }}>Swipe an item left to remove it. Delivery fee: draft, set per store.</p>}
+              {count > 0 && <p style={{ margin: "0.75rem 0 0", fontSize: "0.8125rem", color: "rgba(20,18,16,.7)" }}>Swipe an item left to remove it.{showDrafts ? " Delivery fee: draft, set per store." : ""}</p>}
             </>
           )}
 

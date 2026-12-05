@@ -270,3 +270,14 @@ def test_faqs_videos_and_site_config(ctx):
     assert c.put(f"{API}/site-config", json=cfg, headers=adm).json()["cats_supported"] is True
     assert c.put(f"{API}/site-config", json={**cfg, "fssai": "123"}, headers=adm).status_code == 422
     assert any(a.action == "Site config: catsSupported" for a in audit(S))
+
+
+def test_reviews_live_defaults_off_and_is_a_real_admin_toggle(ctx):
+    c, _, _ = ctx
+    adm = console()
+    cfg = {"whatsapp": "919876500000", "phone": "+91 98765 00000", "email": "hello@doggzi.in", "fssai": "", "delivery_areas": "Delhi NCR", "cats_supported": True}
+    assert c.put(f"{API}/site-config", json=cfg, headers=adm).json()["reviews_live"] is False
+    assert c.get(f"{API}/content/public").json()["config"]["reviews_live"] is False
+    r = c.put(f"{API}/site-config", json={**cfg, "reviews_live": True}, headers=adm)
+    assert r.status_code == 200 and r.json()["reviews_live"] is True
+    assert c.get(f"{API}/content/public").json()["config"]["reviews_live"] is True

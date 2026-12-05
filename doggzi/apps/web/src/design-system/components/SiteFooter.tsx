@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { SITE, waLink } from "@/content/site-config";
 import { useNarrow } from "@/lib/device";
+import { showDrafts } from "@/lib/env";
 import { isReduced } from "@/lib/reducedMotion";
 import { css, keyframes } from "../motion";
 import { PetsTrio, type TrioParts } from "./PetsTrio";
 import { openSettings } from "@/lib/consent";
 import s from "./SiteFooter.module.css";
 
+// About and Careers pages don't exist yet -- the dead "#" links stay for demo review only
+// (showDrafts) and are dropped on doggzi.com until there's a real page to send people to.
 const COLS: { key: string; title: string; links: [string, string][] }[] = [
   { key: "explore", title: "Explore", links: [["Fresh Food", "/fresh-food"], ["Services", "/services"], ["Marketplace", "/marketplace"], ["How it works", "/explore#how-it-works"], ["FAQ", "/explore#faq"]] },
-  // TODO: About and Careers pages don't exist yet.
-  { key: "company", title: "Company", links: [["About", "#"], ["Careers", "#"], ["Partner with us", "/contact#partner"], ["Contact", "/contact"]] },
+  { key: "company", title: "Company", links: [...(showDrafts ? ([["About", "#"], ["Careers", "#"]] as [string, string][]) : []), ["Partner with us", "/contact#partner"], ["Contact", "/contact"]] },
   { key: "help", title: "Get help", links: [] },
 ];
 

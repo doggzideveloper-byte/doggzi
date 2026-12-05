@@ -1,6 +1,6 @@
 // Services config (features/services). Source: docs/reference/Doggzi_Services_Catalog.pdf
-// Prices in paise (integers). GST-inclusive or not: TO CONFIRM (Abhiyash).
-export const PRICE_NOTE = 'Prices as per the Doggzi catalog. GST treatment to be confirmed.';
+// Prices in paise (integers), inclusive of GST.
+export const PRICE_NOTE = 'Prices as per the Doggzi catalog, inclusive of GST.';
 
 import type { PetType } from "@/lib/api/petProfile";
 import type { ItemGroup, PriceMode } from "@/lib/api/booking";
@@ -34,7 +34,6 @@ export const PACKAGE_STEPS: Record<string, { scene: string; label: string }[]> =
   'shower-package': [{ scene: 'bath', label: 'Bath' }, { scene: 'dry', label: 'Blow dry' }],
 };
 
-// DRAFT — Abhiyash to confirm which services are offered for cats.
 export const SERVICES_BY_PET_TYPE: Record<PetType, string[]> = {
   dog: CATALOG.map(i => i.id),
   cat: ['bath-blow-dry', 'medicated-bath', 'light-dematting', 'body-massage', 'dental-cleaning', 'boarding', 'pickup'],

@@ -1,6 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TESTIMONIALS, type Testimonial } from "@/content/explore-content";
+import { content } from "@/lib/api/content";
 import { useNarrow } from "@/lib/device";
+import { showDrafts } from "@/lib/env";
 import { useReduced } from "@/lib/reducedMotion";
 import { Badge } from "./Badge";
 import { PetAvatar } from "./PetAvatar";
@@ -8,11 +10,15 @@ import { useReveal } from "./useReveal";
 import s from "./Testimonials.module.css";
 
 /**
- * Real reviews only, collected with permission. Placeholders carry a visible badge;
- * an empty list (after the tag filter) hides the whole section.
+ * Real reviews only, collected with permission. On doggzi.com the section stays hidden until
+ * the console's "Reviews section live" toggle is on (the placeholder set below is for demo/dev
+ * review only); an empty list (after the tag filter) hides the whole section either way.
  */
-export function Testimonials({ tag, heading = "Happy tails", list = TESTIMONIALS }: { tag?: string; heading?: string; list?: Testimonial[] }) {
-  const items = tag ? list.filter((t) => (t.tags || []).includes(tag)) : list;
+export function Testimonials({ tag, heading = "Happy tails", list }: { tag?: string; heading?: string; list?: Testimonial[] }) {
+  const [reviewsLive, setReviewsLive] = useState(showDrafts);
+  useEffect(() => { content.public().then((d) => setReviewsLive(d.config.reviews_live)).catch(() => undefined); }, []);
+  const base = list ?? (reviewsLive ? TESTIMONIALS : []);
+  const items = tag ? base.filter((t) => (t.tags || []).includes(tag)) : base;
   const narrow = useNarrow(720, 720);
   const reduced = useReduced();
   const marq = !narrow && !reduced && items.length >= 3;
@@ -36,7 +42,7 @@ export function Testimonials({ tag, heading = "Happy tails", list = TESTIMONIALS
       <div className={s.head}>
         <div data-ri="" className={s.badges}>
           <Badge tone="cream">From Doggzi parents</Badge>
-          {items.some((t) => t.placeholder) && <Badge tone="draft">Placeholder — real reviews only, with permission</Badge>}
+          {showDrafts && items.some((t) => t.placeholder) && <Badge tone="draft">Placeholder — real reviews only, with permission</Badge>}
         </div>
         <h2 data-ri="" id="testimonials-h" className="dz-h2">{heading}</h2>
       </div>
@@ -54,7 +60,7 @@ export function Testimonials({ tag, heading = "Happy tails", list = TESTIMONIALS
               <blockquote className={s.quote}>“{t.quote}”</blockquote>
               <figcaption className={s.cap}>
                 <span className={s.svc}>{t.service}</span>
-                {t.placeholder && <span className={s.phLabel}>Placeholder</span>}
+                {showDrafts && t.placeholder && <span className={s.phLabel}>Placeholder</span>}
               </figcaption>
             </figure>
           ))}

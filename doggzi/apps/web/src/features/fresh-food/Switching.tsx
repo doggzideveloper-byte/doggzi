@@ -1,5 +1,6 @@
 import { Badge } from "@/design-system/components";
 import { TRANSITION } from "@/content/fresh-food";
+import { showDrafts } from "@/lib/env";
 import s from "./ff.module.css";
 
 /** 7-day kibble → fresh strip. Ratios are DRAFT config (content/fresh-food.ts) until the nutritionist signs off. */
@@ -10,7 +11,7 @@ export function Switching() {
         <div data-ri="" className={s.head}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.625rem" }}>
             <Badge tone="cream">Switching from kibble</Badge>
-            <Badge tone="draft">Draft ratios — confirm before launch</Badge>
+            {showDrafts && <Badge tone="draft">Draft ratios — confirm before launch</Badge>}
           </div>
           <h2 className="dz-h2">A gentle week-long switch</h2>
           <p className={s.muted}>General guide — your nutritionist will tailor it.</p>

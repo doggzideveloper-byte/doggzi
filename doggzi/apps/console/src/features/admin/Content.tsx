@@ -81,6 +81,7 @@ export function Content() {
               </label>
             ))}
             <label className={s.checkField} data-on={cfg.cats_supported}><input type="checkbox" checked={cfg.cats_supported} onChange={() => setCfg({ ...cfg, cats_supported: !cfg.cats_supported })} />catsSupported (Fresh Food for cats)</label>
+            <label className={s.checkField} data-on={cfg.reviews_live}><input type="checkbox" checked={cfg.reviews_live} onChange={() => setCfg({ ...cfg, reviews_live: !cfg.reviews_live })} />Reviews section live on doggzi.com (only turn on once the placeholder reviews are replaced with real, consented ones)</label>
             <span className={s.muted}>Switching ratios (draft): 25% → 50% → 75% → 100% fresh over 7 days</span>
             <button type="button" className={s.dark} disabled={!dirty || saving} onClick={async () => {
               setSaving(true);

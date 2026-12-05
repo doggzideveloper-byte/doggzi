@@ -76,7 +76,7 @@ export interface PaymentLink {
 export interface ContentItem { id: string; kind: "faq" | "testimonial" | "video"; page: string | null; status: "draft" | "live"; consent: boolean; data: Record<string, string>; updated_at: string }
 export interface Content {
   faq_sets: { page: string; count: number; live: number; status: "draft" | "live" }[]; faqs: ContentItem[]; testimonials: ContentItem[]; videos: ContentItem[];
-  config: { whatsapp: string; phone: string; email: string; fssai: string; delivery_areas: string; cats_supported: boolean };
+  config: { whatsapp: string; phone: string; email: string; fssai: string; delivery_areas: string; cats_supported: boolean; reviews_live: boolean };
 }
 export interface Member { user_id: string; name: string | null; phone: string; roles: string[]; since: string }
 export interface AuditRow { id: string; at: string; who: string; role: string; module: string; what: string; target: string | null; before: string | null; after: string | null }

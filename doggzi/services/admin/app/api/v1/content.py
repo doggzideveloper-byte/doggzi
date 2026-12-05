@@ -16,7 +16,9 @@ from ...models import CONTENT_PAGES, ContentItem, SiteConfig
 
 router = APIRouter(tags=["content"])
 Page = Literal["Explore", "Fresh Food", "Services", "Marketplace"]
-CONFIG_KEYS = {"whatsapp": "WhatsApp", "phone": "Phone", "email": "Email", "fssai": "FSSAI no.", "delivery_areas": "Delivery areas", "cats_supported": "catsSupported"}
+CONFIG_KEYS = {"whatsapp": "WhatsApp", "phone": "Phone", "email": "Email", "fssai": "FSSAI no.", "delivery_areas": "Delivery areas", "cats_supported": "catsSupported",
+               "reviews_live": "Reviews section live"}
+CONFIG_FIELDS = ("whatsapp", "phone", "email", "fssai", "delivery_areas", "cats_supported", "reviews_live")
 
 
 def _item(c: ContentItem) -> dict:
@@ -24,7 +26,9 @@ def _item(c: ContentItem) -> dict:
 
 
 def _config(db: Session) -> dict:
-    return {r.key: r.value.get("v") for r in db.scalars(select(SiteConfig))}
+    cfg = {r.key: r.value.get("v") for r in db.scalars(select(SiteConfig))}
+    cfg.setdefault("reviews_live", False)  # off until a real reviewed set replaces the placeholder content
+    return cfg
 
 
 @router.get("/content")
@@ -141,6 +145,7 @@ class ConfigIn(BaseModel):
     fssai: str = Field(default="", pattern=r"^(\d{14})?$")
     delivery_areas: str = Field(max_length=120)
     cats_supported: bool
+    reviews_live: bool = False
 
 
 @router.put("/site-config", summary="Contact details, FSSAI number, delivery areas, catsSupported")
@@ -165,4 +170,4 @@ def public(db: Session = Depends(get_db)) -> dict:
     return {"faqs": {p: [x.data for x in rows if x.kind == "faq" and x.page == p] for p in CONTENT_PAGES},
             "testimonials": [x.data for x in rows if x.kind == "testimonial" and x.consent],
             "videos": [{"id": x.data["video_id"], "page": x.page} for x in rows if x.kind == "video"],
-            "config": {k: cfg.get(k) for k in ("whatsapp", "phone", "email", "fssai", "delivery_areas", "cats_supported")}}
+            "config": {k: cfg.get(k) for k in CONFIG_FIELDS}}

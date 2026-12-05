@@ -7,6 +7,7 @@ import { waLink } from "@/content/site-config";
 import { track } from "@/lib/analytics";
 import { useNarrow } from "@/lib/device";
 import { inrPaise, possessive } from "@/lib/format";
+import { showDrafts } from "@/lib/env";
 import { useFrom, usePetOrDefault } from "@/lib/passport";
 import { lazyWithPreload, usePreloadWhenIdle } from "@/lib/lazy";
 import { isReduced } from "@/lib/reducedMotion";
@@ -154,7 +155,7 @@ export default function ServicesPage() {
             <div data-ri="" className={s.head}>
               <Badge>Grooming packages</Badge>
               <h2 className="dz-h2">The full pamper, start to finish</h2>
-              <Badge tone="draft" size="sm" style={{ fontSize: "0.8125rem" }}>Package contents: draft, to confirm</Badge>
+              {showDrafts && <Badge tone="draft" size="sm" style={{ fontSize: "0.8125rem" }}>Package contents: draft, to confirm</Badge>}
             </div>
             <div className={s.pkgGrid}>
               {packages.map((i) => <PackageCard key={i.slug} item={i} petType={pet.type} petName={pet.name} inCart={cart.includes(i.slug)} onAdd={(e) => toggle(i.slug, e)} />)}
@@ -169,7 +170,7 @@ export default function ServicesPage() {
                 <Badge tone="cream">Build your own spa</Badge>
                 <h2 className="dz-h2">Pick what <Sweep>{pet.name}</Sweep> needs</h2>
                 <p style={{ margin: 0, fontSize: "0.875rem", color: "var(--ink-75)" }}>{PRICE_NOTE}</p>
-                {pet.type === "cat" && <Badge tone="draft" size="sm" style={{ fontSize: "0.8125rem" }}>Cat services: draft list, to confirm</Badge>}
+                {showDrafts && pet.type === "cat" && <Badge tone="draft" size="sm" style={{ fontSize: "0.8125rem" }}>Cat services: draft list, to confirm</Badge>}
               </div>
               <div className={s.spaGrid}>
                 {spa.map((i) => {
