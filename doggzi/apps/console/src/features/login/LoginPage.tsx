@@ -17,7 +17,7 @@ export default function LoginPage() {
   const next = sp.get("next");
   const current = useSession();
   const [step, setStep] = useState<Step>(current && !reason ? "resume" : "phone");
-  const [phone, setPhone] = useState(sp.get("phone") || "");
+  const [phone, setPhone] = useState("");
   const [phoneErr, setPhoneErr] = useState<string | null>(null);
   const [digits, setDigits] = useState(EMPTY);
   const [devCode, setDevCode] = useState<string | null>(null);
