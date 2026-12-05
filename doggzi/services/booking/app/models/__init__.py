@@ -52,7 +52,7 @@ class Slot(TimestampMixin, Base):
     __table_args__ = (CheckConstraint("booked_count >= 0 and booked_count <= capacity", name="ck_slots_capacity"),)
 
 
-BOOKING_STATUSES = ("requested", "confirmed", "completed", "cancelled")
+BOOKING_STATUSES = ("payment_pending", "requested", "confirmed", "completed", "cancelled", "expired")
 
 
 class Booking(TimestampMixin, Base):
@@ -66,6 +66,16 @@ class Booking(TimestampMixin, Base):
     discount_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     coupon_code: Mapped[str | None] = mapped_column(String(32))
     notes: Mapped[str | None] = mapped_column(String(500))
+    # Payment: a grooming/spa/training booking is held as payment_pending (slot reserved, not sent to
+    # providers) until Razorpay captures it. Boarding/pickup never reach create_booking at all (still
+    # arranged on WhatsApp, no payment) so they never see this status.
+    payment_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="mock")
+    razorpay_order_id: Mapped[str | None] = mapped_column(String(64))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refund_status: Mapped[str] = mapped_column(String(12), nullable=False, default="none")  # none|refunded
+    refunded_paise: Mapped[int | None] = mapped_column(Integer)
+    refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refund_reason: Mapped[str | None] = mapped_column(String(300))
     # Snapshots taken at booking time (the provider panel shows them without calling other services).
     customer_phone: Mapped[str | None] = mapped_column(String(16))
     customer_name: Mapped[str | None] = mapped_column(String(80))

@@ -15,6 +15,7 @@ import { petProfile } from "@/lib/api/petProfile";
 import { inrPaise, istDate, istYmd, possessive } from "@/lib/format";
 import { passportStore, type Passport } from "@/lib/passport";
 import { isReduced } from "@/lib/reducedMotion";
+import { openRazorpayCheckout } from "@/lib/razorpay";
 import { addressesStore, guestStore, sessionStore, useSession } from "@/lib/session";
 import { createStore } from "@/lib/store";
 import { useSlots, type Item } from "./data";
@@ -23,7 +24,7 @@ import s from "./sv.module.css";
 
 const STEPS = ["cart", "slot", "address", "contact", "review", "done"] as const;
 type Step = (typeof STEPS)[number];
-const TITLES: Record<Step, string> = { cart: "Your cart", slot: "Pick a slot", address: "Where should we come?", contact: "Your details", review: "Review & request", done: "Requested!" };
+const TITLES: Record<Step, string> = { cart: "Your cart", slot: "Pick a slot", address: "Where should we come?", contact: "Your details", review: "Review & pay", done: "Booked!" };
 const demoBookings = createStore<unknown[]>("dz.bookings.demo", []);
 const jwtLive = (t: string) => {
   try {
@@ -207,8 +208,10 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
   const request = async () => {
     setReqErr(null);
     if (local) {
+      await new Promise((r) => setTimeout(r, isReduced() ? 0 : 900));
       demoBookings.set((l) => [...l, { id: crypto.randomUUID?.() || String(Date.now()), pet: pet.name, items: items.map((i) => i.slug), slot, address: addr, status: "requested", total_paise_client: total, created_at: new Date().toISOString() }]);
-      track("booking_requested", { items: items.length, demo: true });
+      track("booking_paid", { items: items.length, demo: true });
+      setServerTotal(total);
       guestStore.set(null);
       onBooked();
       return setStep("done");
@@ -219,15 +222,44 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
     setBusy(true);
     try {
       const petId = await ensurePetId();
-      const b = await booking.create(token, {
+      const created = await booking.create(token, {
         pet_id: petId, slot_id: slot!.id, item_slugs: items.map((i) => i.slug), address: addr!, coupon_code: coupon?.code, client_total_paise: total,
         ...(guestInfo ? { customer_name: guestInfo.guest.name, customer_email: guestInfo.guest.email || undefined } : {}),
       });
-      setServerTotal(b.total_paise);
-      track("booking_requested", { items: items.length, booking_id: b.id });
-      guestStore.set(null);
-      onBooked();
-      setStep("done");
+      if (created.payment.mode === "mock") {
+        const paid = await booking.payMock(token, created.booking.id);
+        setServerTotal(paid.total_paise);
+        track("booking_paid", { items: items.length, booking_id: paid.id });
+        guestStore.set(null);
+        onBooked();
+        return setStep("done");
+      }
+      const contactPhone = sessionStore.get()?.user.phone || guestInfo?.guest.phone;
+      await openRazorpayCheckout({
+        keyId: created.payment.razorpay_key_id!,
+        razorpayOrderId: created.payment.razorpay_order_id!,
+        amountPaise: created.payment.amount_paise,
+        description: `Doggzi Services · ${items.map((i) => i.name).join(", ")}`,
+        prefill: { contact: contactPhone, name: guestInfo?.guest.name, email: guestInfo?.guest.email || undefined },
+        onSuccess: async (razorpay_payment_id, razorpay_signature) => {
+          setReqErr(null);
+          setBusy(true);
+          try {
+            const paid = await booking.payVerify(token, created.booking.id, { razorpay_payment_id, razorpay_signature });
+            setServerTotal(paid.total_paise);
+            track("booking_paid", { items: items.length, booking_id: paid.id });
+            guestStore.set(null);
+            onBooked();
+            setStep("done");
+          } catch (e) {
+            setReqErr(e instanceof Error ? e.message : "We couldn't confirm your payment. Contact us before trying again.");
+          } finally {
+            setBusy(false);
+          }
+        },
+        onDismiss: () => { setBusy(false); setReqErr("Payment cancelled. Your slot is still held for a few minutes."); },
+      });
+      return;
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         sessionStore.set(null);
@@ -250,7 +282,7 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
     slot: { label: "Continue →", dis: !(date && slot), fn: next },
     address: { label: "Continue →", dis: !addr, fn: next },
     contact: { label: busy ? "Saving…" : "Continue →", dis: busy, fn: submitContact },
-    review: { label: busy ? "Requesting…" : "Request booking", dis: busy, fn: request },
+    review: { label: busy ? "Confirming payment…" : `Pay ${inrPaise(payable)}`, dis: busy, fn: request },
     done: { label: "Done", dis: false, fn: close },
   }[step];
   const selDate = dates.find((d) => d.k === date);
@@ -410,17 +442,17 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
                 </div>
               )}
               {coupon && <p style={{ margin: "0.625rem 0 0", fontSize: "0.9375rem", fontWeight: 600 }}>Payable: {inrPaise(payable)} <span style={{ fontWeight: 500, color: "var(--ink-75)" }}>(was {inrPaise(total)})</span></p>}
+              {busy && <p role="status" style={{ margin: "0.875rem 0 0", fontSize: "0.875rem", fontWeight: 600 }}>Confirming payment…</p>}
               {reqErr && <p role="alert" className={s.err} style={{ marginTop: "0.75rem" }}>{reqErr}</p>}
-              <p style={{ margin: "0.875rem 0 0", fontSize: "0.8125rem", lineHeight: 1.5, color: "var(--ink-75)" }}>No online payment. Payment is collected after the service (to be confirmed). {PRICE_NOTE}</p>
+              <p style={{ margin: "0.875rem 0 0", fontSize: "0.8125rem", lineHeight: 1.5, color: "var(--ink-75)" }}>The total is recomputed on the server and your slot is held before you pay. Payment runs through Razorpay. {PRICE_NOTE}</p>
             </>
           )}
 
           {step === "done" && (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "1.125rem", padding: "1.75rem 0.5rem", textAlign: "center" }}>
               <div ref={stamp} className={s.booked}>Booked</div>
-              <p style={{ margin: 0, fontSize: "1.125rem", fontWeight: 600 }}>{possessive(pet.name)} spa day is requested.</p>
-              {serverTotal != null && <p style={{ margin: 0, fontSize: "0.9375rem" }}>Total {inrPaise(serverTotal)}, payable after the service.</p>}
-              <p style={{ margin: 0, fontSize: "0.9375rem" }}>We'll confirm on WhatsApp shortly.</p>
+              <p style={{ margin: 0, fontSize: "1.125rem", fontWeight: 600 }}>Booked! Paid {inrPaise(serverTotal ?? payable)}.</p>
+              <p style={{ margin: 0, fontSize: "0.9375rem" }}>We'll confirm your slot on WhatsApp.</p>
             </div>
           )}
         </div>

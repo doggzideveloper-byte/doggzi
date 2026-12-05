@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 Group = Literal["package", "spa", "training", "boarding", "pickup"]
 PriceMode = Literal["fixed", "on_request", "availability"]
 PetType = Literal["dog", "cat"]
-Status = Literal["requested", "confirmed", "completed", "cancelled"]
+Status = Literal["payment_pending", "requested", "confirmed", "completed", "cancelled", "expired"]
 
 
 class ItemOut(BaseModel):
@@ -86,6 +86,24 @@ class BookingOut(BaseModel):
     created_at: datetime
     is_guest: bool
     phone_verified: bool
+
+
+class PaymentOut(BaseModel):
+    mode: Literal["mock", "razorpay"]
+    amount_paise: int
+    currency: str = "INR"
+    razorpay_order_id: str | None = None
+    razorpay_key_id: str | None = None  # public key id for Checkout.js; never the secret
+
+
+class VerifyPaymentIn(BaseModel):
+    razorpay_payment_id: str
+    razorpay_signature: str
+
+
+class BookingCreatedOut(BaseModel):
+    booking: BookingOut
+    payment: PaymentOut
 
 
 class ItemCreate(BaseModel):

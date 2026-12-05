@@ -32,7 +32,7 @@ def booking_card(**kw) -> dict:
             "pet": {"name": "Bruno", "type": "dog", "breed": "Labrador Retriever"}, "pet_id": str(uuid.uuid4()), "services": ["Full Package"], "total_paise": 172400,
             "slot_start": "2026-11-23T12:00:00+05:30", "slot_end": "2026-11-23T13:30:00+05:30", "area": "Sector 56, Gurgaon", "pincode": "122011",
             "provider": {"id": str(uuid.uuid4()), "name": "Ravi Kumar"}, "offer_expires_at": None, "customer_phone": PHONE, "user_id": UID, "pay": "Pay after service",
-            "overdue": False, "notes": None, "created_at": "2026-11-23T08:00:00+00:00", **kw}
+            "overdue": False, "notes": None, "created_at": "2026-11-23T08:00:00+00:00", "payment_mode": "mock", "refund_status": "none", "refunded_paise": None, "refund_reason": None, **kw}
 
 
 def sub_order(**kw) -> dict:
@@ -71,6 +71,8 @@ class FakeUp:
             return {"before": "accepted", **booking_card(column=body["to"])}
         if svc == "booking" and path.endswith("/reassign"):
             return {"before": "accepted", "before_provider": {"id": "x", "name": "Ravi Kumar"}, **booking_card(column="offered", provider={"id": body["provider_id"], "name": "Sana Ali"})}
+        if svc == "booking" and path.endswith("/refund"):
+            return {"before": "accepted", **booking_card(column="cancelled", status="cancelled", refund_status="refunded", refunded_paise=172400)}
         if (svc, path) == ("market", "/sub-orders"):
             return [sub_order()]
         if svc == "market" and path.startswith("/sub-orders/"):

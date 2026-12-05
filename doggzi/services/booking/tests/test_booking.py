@@ -55,9 +55,13 @@ def test_booking_recomputes_total_on_server(client):
     body = {"pet_id": pet, "slot_id": s["id"], "item_slugs": ["bath-blow-dry", "dental-cleaning"], "address": ADDR, "client_total_paise": 1}
     r = client.post(f"{API}/bookings", json=body, headers=h)
     assert r.status_code == 201, r.text
-    b = r.json()
-    assert b["total_paise"] == 103400 + 22900 and b["status"] == "requested"
+    created = r.json()
+    b = created["booking"]
+    assert b["total_paise"] == 103400 + 22900 and b["status"] == "payment_pending"
     assert [i["slug"] for i in b["items"]] == ["bath-blow-dry", "dental-cleaning"]
+    assert created["payment"] == {"mode": "mock", "amount_paise": 103400 + 22900, "currency": "INR", "razorpay_order_id": None, "razorpay_key_id": None}
+    paid = client.post(f"{API}/bookings/{b['id']}/pay/mock", headers=h).json()
+    assert paid["status"] == "requested"
 
 
 def test_booking_requires_login(client):
@@ -108,7 +112,8 @@ def test_admin_item_and_status_flow(client):
 
     s = _slot(client, i=2)
     h, pet = _me()
-    b = client.post(f"{API}/bookings", json={"pet_id": pet, "slot_id": s["id"], "item_slugs": ["dental-cleaning"], "address": ADDR}, headers=h).json()
+    created = client.post(f"{API}/bookings", json={"pet_id": pet, "slot_id": s["id"], "item_slugs": ["dental-cleaning"], "address": ADDR}, headers=h).json()["booking"]
+    b = client.post(f"{API}/bookings/{created['id']}/pay/mock", headers=h).json()
     assert client.patch(f"{API}/admin/bookings/{b['id']}/status", json={"status": "completed"}, headers=a).status_code == 409
     assert client.patch(f"{API}/admin/bookings/{b['id']}/status", json={"status": "confirmed"}, headers=a).json()["status"] == "confirmed"
     assert client.patch(f"{API}/admin/bookings/{b['id']}/status", json={"status": "cancelled"}, headers=a).json()["status"] == "cancelled"

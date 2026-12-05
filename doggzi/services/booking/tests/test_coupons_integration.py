@@ -16,7 +16,7 @@ def test_valid_coupon_reduces_total(client):
         post.return_value.json.return_value = {"discount_paise": 5000, "coupon_id": "11111111-1111-1111-1111-111111111111"}
         r = client.post(f"{API}/bookings", json=body, headers=h)
     assert r.status_code == 201, r.text
-    out = r.json()
+    out = r.json()["booking"]
     assert out["discount_paise"] == 5000 and out["coupon_code"] == "WELCOME50" and out["total_paise"] == item["price_paise"] - 5000
     call_kwargs = post.call_args.kwargs
     assert call_kwargs["json"]["code"] == "WELCOME50" and call_kwargs["json"]["scope"] == "services" and call_kwargs["json"]["order_ref"] == f"booking:{out['id']}"

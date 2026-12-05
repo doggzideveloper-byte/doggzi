@@ -15,7 +15,10 @@ from .logic import booking_out, item_outs, slot_out
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 # Allowed status moves (no going back from completed/cancelled).
-TRANSITIONS = {"requested": {"confirmed", "cancelled"}, "confirmed": {"completed", "cancelled"}, "completed": set(), "cancelled": set()}
+TRANSITIONS = {
+    "payment_pending": {"cancelled"},  # can't be confirmed until paid; an admin can still cancel an abandoned hold
+    "requested": {"confirmed", "cancelled"}, "confirmed": {"completed", "cancelled"}, "completed": set(), "cancelled": set(), "expired": set(),
+}
 
 
 @router.post("/items", response_model=ItemOut, status_code=status.HTTP_201_CREATED)

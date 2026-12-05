@@ -24,6 +24,7 @@ from ...core.time import utcnow
 from ...db import get_db
 from ...models import Booking, BookingItem, JobEvent, Offer, PackageItem, Payout, Provider, ServiceItem, Slot
 from .logic import ensure_slots, ist_today
+from .public import finalize_paid
 
 IST = ZoneInfo("Asia/Kolkata")
 COLUMNS = ("requested", "offered", "accepted", "enroute", "inprogress", "completed", "cancelled")
@@ -48,6 +49,8 @@ def ref(b: Booking) -> str:
 
 
 def column(b: Booking, live_offer: Offer | None) -> str:
+    if b.status in ("payment_pending", "expired"):
+        return b.status
     if b.status == "cancelled":
         return "cancelled"
     if b.status == "completed" or b.job_step in ("completed", "done"):
@@ -82,7 +85,8 @@ def _card(db: Session, b: Booking, providers: dict | None = None) -> dict:
         "slot_start": start.isoformat(), "slot_end": aware(b.slot.ends_at).isoformat(), "area": ", ".join(x for x in [a.get("line2"), a.get("city")] if x), "pincode": a.get("pincode"),
         "provider": {"id": str(p.id), "name": p.name} if p else None, "offer_expires_at": aware(o.expires_at).isoformat() if o else None,
         "customer_phone": b.customer_phone, "user_id": str(b.user_id), "is_guest": b.is_guest, "phone_verified": b.phone_verified, "pay": pay, "overdue": overdue, "notes": b.notes,
-        "created_at": aware(b.created_at).isoformat(),
+        "created_at": aware(b.created_at).isoformat(), "payment_mode": b.payment_mode,
+        "refund_status": b.refund_status, "refunded_paise": b.refunded_paise, "refund_reason": b.refund_reason,
     }
 
 
@@ -102,7 +106,8 @@ def bookings(user_id: uuid.UUID | None = None, db: Session = Depends(get_db)) ->
         q = q.where(Booking.user_id == user_id)
     else:
         lo = datetime.combine(ist_today() - timedelta(days=1), time(0), IST)
-        q = q.where((Slot.starts_at >= lo) | Booking.status.in_(("requested", "confirmed")))
+        # Still-unpaid holds aren't a real booking yet -- they show up in Leads, not the dispatch board.
+        q = q.where((Slot.starts_at >= lo) | Booking.status.in_(("requested", "confirmed"))).where(Booking.status.not_in(("payment_pending", "expired")))
     rows = db.scalars(q.order_by(Slot.starts_at).limit(500)).unique().all()
     providers = {p.id: p for p in db.scalars(select(Provider))}
     return [_card(db, b, providers) for b in rows]
@@ -529,3 +534,51 @@ def add_item(body: ItemIn, db: Session = Depends(get_db)) -> dict:
     db.commit()
     cache.delete_prefix("catalog:")
     return next(x for x in _items(db) if x["id"] == str(i.id))
+
+
+# ---------- payments ----------
+class MarkPaidIn(BaseModel):
+    razorpay_payment_id: str
+
+
+@router.post("/bookings/{bid}/mark-paid", summary="payments service webhook safety net: finalize a booking payment.captured may have missed")
+def mark_paid(bid: uuid.UUID, body: MarkPaidIn, db: Session = Depends(get_db)) -> dict:
+    b = db.scalar(select(Booking).where(Booking.id == bid).with_for_update(of=Booking))
+    if not b:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Booking not found")
+    if b.status == "payment_pending":
+        finalize_paid(db, b)
+        db.commit()
+    return {"ok": True}
+
+
+class RefundBody(BaseModel):
+    amount_paise: int | None = Field(default=None, gt=0, description="Omit for a full refund")
+    reason: str = Field(default="Refunded from admin", min_length=1, max_length=300)
+    created_by: str = ""
+
+
+@router.post("/bookings/{bid}/refund", summary="Refund the customer for this booking, full or partial, with a reason. Cancels it if still open.")
+def refund(bid: uuid.UUID, body: RefundBody = RefundBody(), db: Session = Depends(get_db)) -> dict:
+    b = db.scalar(select(Booking).where(Booking.id == bid).with_for_update(of=Booking))
+    if not b:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Booking not found")
+    if b.refund_status != "none":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Already refunded")
+    if b.status not in ("requested", "confirmed", "completed"):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This booking was never paid")
+    amount = body.amount_paise or b.total_paise
+    if amount > b.total_paise:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"This booking is worth at most {b.total_paise} paise")
+    before = b.status
+    if b.status != "completed":
+        _release(db, b, "refunded")
+        b.status = "cancelled"
+    if b.payment_mode == "razorpay":
+        from ...core import payments_client  # local import: only this branch needs the payments service
+
+        payments_client.refund(b.id, amount, body.reason, body.created_by or "admin")
+    b.refund_status, b.refunded_paise, b.refunded_at, b.refund_reason = "refunded", amount, utcnow(), body.reason
+    db.commit()
+    notify.send("whatsapp", b.customer_phone, "booking_refunded", {"amount_paise": b.refunded_paise})
+    return {"before": before, **_card(db, b)}

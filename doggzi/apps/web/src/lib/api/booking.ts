@@ -22,7 +22,7 @@ export interface Booking {
   pet_id: string;
   slot: Slot;
   address: Address;
-  status: "requested" | "confirmed" | "completed" | "cancelled";
+  status: "payment_pending" | "requested" | "confirmed" | "completed" | "cancelled" | "expired";
   total_paise: number;
   discount_paise: number;
   coupon_code: string | null;
@@ -32,12 +32,16 @@ export interface Booking {
   is_guest: boolean;
   phone_verified: boolean;
 }
+export interface BookingPayment { mode: "mock" | "razorpay"; amount_paise: number; currency: string; razorpay_order_id: string | null; razorpay_key_id: string | null }
 
 const S = "booking";
 export const booking = {
   catalog: (petType: PetType) => api<{ items: ServiceItem[] }>(S, `/catalog?pet_type=${petType}`),
   slots: (date: string) => api<Slot[]>(S, `/slots?date=${date}`),
   create: (token: string, body: { pet_id: string; slot_id: string; item_slugs: string[]; address: Address; notes?: string; coupon_code?: string; client_total_paise?: number; customer_name?: string; customer_email?: string }) =>
-    api<Booking>(S, "/bookings", { body, token }),
+    api<{ booking: Booking; payment: BookingPayment }>(S, "/bookings", { body, token }),
+  payMock: (token: string, bookingId: string) => api<Booking>(S, `/bookings/${bookingId}/pay/mock`, { method: "POST", token }),
+  payVerify: (token: string, bookingId: string, body: { razorpay_payment_id: string; razorpay_signature: string }) =>
+    api<Booking>(S, `/bookings/${bookingId}/pay/verify`, { method: "POST", body, token }),
   mine: (token: string) => api<Booking[]>(S, "/bookings/me", { token }),
 };

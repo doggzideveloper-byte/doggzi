@@ -80,6 +80,8 @@ services:
       OPS_WHATSAPP: ${OPS_WHATSAPP:-}
       OFFER_TTL_SECONDS: ${OFFER_TTL_SECONDS:-90}
       SEED_DEMO: ${SEED_DEMO:-false}
+      PAYMENTS_MODE: ${PAYMENTS_MODE:-mock}
+      PAYMENTS_URL: http://payments:8000
     depends_on: { postgres: { condition: service_healthy } }
 
   market:
@@ -152,6 +154,7 @@ services:
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       MARKET_URL: http://market:8000
+      BOOKING_URL: http://booking:8000
     depends_on: { postgres: { condition: service_healthy } }
 
   admin:

@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     ops_whatsapp: str = ""  # OPS help line for "Need help" (digits, with country code)
     seed_demo: bool = False
     coupons_url: str = "http://coupons:8000"  # internal_token (above) doubles as the X-Internal-Token sent here
+    # mock = no real money moves; the booking is confirmed by POST /bookings/{id}/pay/mock.
+    # razorpay = live checkout through the payments service (RAZORPAY_MODE on that service controls real vs mock Razorpay calls).
+    payments_mode: str = "mock"
+    payments_url: str = "http://payments:8000"
+    payment_pending_minutes: int = 15
+    payment_pending_minutes_live: int = 30  # real checkout needs longer: the customer is on the Razorpay sheet
 
     @property
     def pincodes(self) -> set[str]:

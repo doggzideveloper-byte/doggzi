@@ -26,13 +26,18 @@ def _provider(name="Ravi", rating=4.8, skills=("bath", "dry", "trim", "style", "
 
 
 def _book(client, slugs=("bath-blow-dry",), day=1, slot_i=0, pincode="122011"):
+    """Creates a booking and immediately confirms payment (mock mode) -- most tests here exercise
+    dispatch/provider logic downstream of payment, not the payment step itself."""
     uid = uuid.uuid4()
     h, pet = auth(token(user_id=uid)), str(PETS.own(uid))
     d = (datetime.now(IST).date() + timedelta(days=day)).isoformat()
     slot = client.get(f"{API}/slots", params={"date": d}).json()[slot_i]
     r = client.post(f"{API}/bookings", json={"pet_id": pet, "slot_id": slot["id"], "item_slugs": list(slugs), "address": {**ADDR, "pincode": pincode}}, headers=h)
     assert r.status_code == 201, r.text
-    return r.json()["id"], h
+    bid = r.json()["booking"]["id"]
+    paid = client.post(f"{API}/bookings/{bid}/pay/mock", headers=h)
+    assert paid.status_code == 200, paid.text
+    return bid, h
 
 
 def _row(bid):
@@ -154,12 +159,12 @@ def test_full_job_flow_with_codes_checklist_and_collect(client):
     assert client.post(f"{j}/complete", json={"code": c["end"]}, headers=h).status_code == 409  # checklist first
     assert client.post(f"{j}/checklist", json={"done": [True, False]}, headers=h).status_code == 422
     assert client.post(f"{j}/checklist", json={"done": [True, True, True]}, headers=h).status_code == 200
-    done = client.post(f"{j}/complete", json={"code": c["end"]}, headers=h).json()
-    assert done["step"] == "completed"
-    assert client.post(f"{j}/collect", json={"mode": "Card"}, headers=h).status_code == 422
-    fin = client.post(f"{j}/collect", json={"mode": "UPI"}, headers=h).json()
-    assert fin["step"] == "done" and fin["collected_mode"] == "UPI"
+    # Paid upfront via Razorpay (pay_after_service=False): completing the service finishes the job
+    # right away -- there's no separate "collect" step since nothing is owed after the visit.
+    fin = client.post(f"{j}/complete", json={"code": c["end"]}, headers=h).json()
+    assert fin["step"] == "done" and fin["collected_mode"] is None
     assert not fin["phone_visible"] and fin["customer_phone"] == "98xxxxxx10"
+    assert client.post(f"{j}/collect", json={"mode": "UPI"}, headers=h).status_code == 409
     e = client.get(f"{P}/earnings", headers=h).json()
     assert e["today_paise"] == e["week_paise"] == round(172400 * 0.6) and e["jobs"][0]["title"].endswith("Bruno")
     with SESSION["S"]() as s:

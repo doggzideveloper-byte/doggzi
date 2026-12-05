@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ...core.booking_client import mark_booking_paid
 from ...core.market_client import mark_order_paid
 from ...core.razorpay_client import verify_webhook_signature
 from ...db import get_db
@@ -68,6 +69,8 @@ def _on_captured(db: Session, payload: dict) -> None:
         p.razorpay_payment_id, p.status, p.method = entity.get("id"), "captured", entity.get("method")
     if p.source_service == "market":
         mark_order_paid(p.source_order_id, p.razorpay_payment_id)
+    elif p.source_service == "booking":
+        mark_booking_paid(p.source_order_id, p.razorpay_payment_id)
 
 
 def _on_failed(db: Session, payload: dict) -> None:

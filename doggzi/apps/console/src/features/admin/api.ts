@@ -19,6 +19,7 @@ export interface BookingCard {
   id: string; ref: string; column: Col; status: string; job_step: string | null; dispatch_status: string; pet: Pet; services: string[]; total_paise: number;
   slot_start: string; slot_end: string; area: string; pincode: string; provider: { id: string; name: string } | null; offer_expires_at: string | null;
   customer_phone: string; user_id: string; is_guest: boolean; phone_verified: boolean; pay: string; overdue: boolean; created_at: string; before?: Col; before_provider?: { id: string; name: string } | null;
+  payment_mode: string; refund_status: string; refunded_paise: number | null; refund_reason: string | null;
 }
 export interface SubOrder {
   id: string; ref: string; order_id: string; order_ref: string; status: string; status_label: string; reject_reason: string | null; user_id: string; customer_phone: string;
@@ -93,6 +94,7 @@ export const adm = {
   bookings: () => get<BookingCard[]>("/bookings"),
   move: (id: string, to: Col, undo = false) => post<BookingCard>(`/bookings/${id}/move`, { to, undo }),
   reassign: (id: string, provider_id: string) => post<BookingCard>(`/bookings/${id}/reassign`, { provider_id }),
+  bookingRefund: (id: string, body?: { amount_paise?: number; reason?: string }) => post<BookingCard>(`/bookings/${id}/refund`, body ?? {}),
   newBooking: (b: Record<string, unknown>) => post<BookingCard>("/bookings", b),
   orders: () => get<SubOrder[]>("/orders"),
   soCancel: (id: string) => post<SubOrder>(`/orders/${id}/cancel`),

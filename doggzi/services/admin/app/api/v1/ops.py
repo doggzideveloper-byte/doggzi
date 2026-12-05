@@ -49,6 +49,20 @@ def move(bid: uuid.UUID, body: MoveIn, who: Staff = Depends(staff), up: Upstream
     return card(r, who)
 
 
+class BookingRefundIn(BaseModel):
+    amount_paise: int | None = Field(default=None, gt=0, description="Omit for a full refund of this booking")
+    reason: str = Field(default="Refunded from admin", min_length=1, max_length=300)
+
+
+@router.post("/bookings/{bid}/refund", summary="ADMIN only. Full or partial, with a reason. Through Razorpay once live keys are set.")
+def refund_booking(bid: uuid.UUID, body: BookingRefundIn = BookingRefundIn(), who: Staff = Depends(admin_only), up: Upstream = Depends(get_upstream), db: Session = Depends(get_db)) -> dict:
+    r = up.post("booking", f"/bookings/{bid}/refund", {"amount_paise": body.amount_paise, "reason": body.reason, "created_by": who.phone(who.user.phone)})
+    note = f" — {body.reason}" if body.reason != BookingRefundIn.model_fields["reason"].default else ""
+    record(db, who, "Bookings", f"Refunded {r['ref']}" + (f" · {inr(r['refunded_paise'])}" if r.get("refunded_paise") else "") + note,
+           target=r["ref"], before=COLS.get(r.get("before", ""), r.get("before")), after="Refunded")
+    return card(r, who)
+
+
 class ReassignIn(BaseModel):
     provider_id: uuid.UUID
 

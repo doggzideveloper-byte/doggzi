@@ -16,7 +16,7 @@ const mmss = (ms: number) => { const t = Math.max(0, Math.ceil(ms / 1000)); retu
 const when = (iso: string) => `${istYmd(new Date(iso)) === istYmd() ? "" : `${istDayLabel(iso)} `}${istTime(iso)}`;
 
 export function Bookings() {
-  const { flash, ask, pickFrom, openAdd } = useAdmin();
+  const { isAdmin, flash, ask, pickFrom, openAdd } = useAdmin();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["ad", "bookings"], queryFn: adm.bookings, refetchInterval: 15_000 });
   const provs = useQuery({ queryKey: ["ad", "providers"], queryFn: adm.providers, staleTime: 60_000 });
@@ -51,6 +51,18 @@ export function Bookings() {
       flash(`${r.ref} offered to ${p.name}.`);
     },
   })));
+  const refund = (b: BookingCard) => ask({
+    title: `Refund ${b.ref}?`, body: `Refunds the customer through Razorpay, up to ${inr(b.total_paise)}. This can't be undone.`, word: b.ref, cta: "Refund",
+    fields: [
+      { key: "amount", label: "Amount (₹)", kind: "number", ph: String(b.total_paise / 100), help: `Leave blank for the full ${inr(b.total_paise)}` },
+      { key: "reason", label: "Reason", ph: "e.g. Customer no-show" },
+    ],
+    run: async (f) => {
+      const r = await adm.bookingRefund(b.id, { amount_paise: f.amount ? Math.round(Number(f.amount) * 100) : undefined, reason: f.reason || undefined });
+      put(r);
+      flash(`Refund recorded for ${r.ref}.`);
+    },
+  });
 
   const list = q.data || [];
   return (
@@ -90,14 +102,16 @@ export function Bookings() {
                     <div className={s.chips}>
                       {b.overdue && <Chip kind="alert">Overdue</Chip>}
                       {b.is_guest && <Chip kind={b.phone_verified ? "done" : "alert"}>{b.phone_verified ? "Verified by payment" : "Unverified"}</Chip>}
+                      {b.refund_status === "refunded" && <Chip kind="done">Refunded {inr(b.refunded_paise || 0)}</Chip>}
                       <span className={`wm-chip ${KIND[k] === "muted" ? s.chipMuted : ""}`} data-kind={KIND[k]}>{l}</span>
                       <span className="wm-chip" data-kind={b.pay.startsWith("Collected") ? "done" : k === "cancelled" ? undefined : "acc"}>{b.pay}</span>
                     </div>
-                    {live && (
+                    {(live || k === "completed") && (
                       <div className={s.acts}>
-                        {nx && <button type="button" className={s.small} onClick={() => move(b, nx[0])}>→ {nx[1]}</button>}
-                        {k !== "inprogress" && <button type="button" className={s.small} onClick={() => reassign(b)}>Reassign</button>}
-                        {k !== "inprogress" && <button type="button" className={s.small} data-tone="danger" onClick={() => cancel(b)}>Cancel</button>}
+                        {live && nx && <button type="button" className={s.small} onClick={() => move(b, nx[0])}>→ {nx[1]}</button>}
+                        {live && k !== "inprogress" && <button type="button" className={s.small} onClick={() => reassign(b)}>Reassign</button>}
+                        {live && k !== "inprogress" && <button type="button" className={s.small} data-tone="danger" onClick={() => cancel(b)}>Cancel</button>}
+                        {isAdmin && b.refund_status !== "refunded" && <button type="button" className={s.small} data-tone="danger" onClick={() => refund(b)}>Refund</button>}
                       </div>
                     )}
                   </article>

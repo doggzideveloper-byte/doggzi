@@ -12,6 +12,7 @@ from tests.conftest import API, PHONE, UID, console
 ADMIN_ONLY = [
     ("GET", "/catalog/services"), ("GET", "/catalog/products"), ("GET", "/catalog/approvals"), ("GET", "/payments"), ("GET", "/content"), ("GET", "/team"),
     ("GET", "/audit"), ("GET", "/export/customers.csv"), ("POST", "/orders/00000000-0000-0000-0000-000000000001/refund"),
+    ("POST", "/bookings/00000000-0000-0000-0000-000000000001/refund"),
     ("PATCH", "/vendors/00000000-0000-0000-0000-000000000001"), ("POST", "/vendors"), ("POST", "/providers"), ("PATCH", "/providers/00000000-0000-0000-0000-000000000001"),
     ("POST", "/team"), ("PUT", "/site-config"), ("POST", "/content"),
     ("GET", "/payment-links"), ("POST", "/payment-links"), ("POST", "/payment-links/00000000-0000-0000-0000-000000000001/cancel"),
@@ -114,6 +115,24 @@ def test_refund_without_a_body_still_works_with_the_default_reason(ctx):
     assert c.post(f"{API}/orders/{sid}/refund", headers=console()).status_code == 200
     _, _, _, body, _ = up.calls[-1]
     assert body == {"amount_paise": None, "reason": "Refunded from admin", "created_by": "+91 90000 00003"}
+
+
+def test_booking_refund_passes_amount_and_reason_through_and_audits_it(ctx):
+    c, S, up = ctx
+    bid = "00000000-0000-0000-0000-0000000000e1"
+    r = c.post(f"{API}/bookings/{bid}/refund", json={"amount_paise": 50000, "reason": "Customer no-show"}, headers=console())
+    assert r.status_code == 200
+    method, svc, path, body, _params = up.calls[-1]
+    assert (method, svc, path) == ("POST", "booking", f"/bookings/{bid}/refund") and body == {"amount_paise": 50000, "reason": "Customer no-show", "created_by": "+91 90000 00003"}
+    rows = audit(S)
+    assert rows[-1].module == "Bookings" and rows[-1].action.endswith("— Customer no-show") and rows[-1].after == "Refunded"
+
+
+def test_booking_refund_requires_admin(ctx):
+    c, _, up = ctx
+    bid = "00000000-0000-0000-0000-0000000000e2"
+    assert c.post(f"{API}/bookings/{bid}/refund", headers=console(("OPS",))).status_code == 403
+    assert up.calls == []
 
 
 def test_failed_upstream_write_is_not_audited(ctx):

@@ -17,12 +17,18 @@ class Settings(BaseSettings):
     # Services that may create orders through us and receive the paid/failed callback.
     market_url: str = "http://market:8000"
     market_internal_token: str = ""  # falls back to internal_token if unset
+    booking_url: str = "http://booking:8000"
+    booking_internal_token: str = ""  # falls back to internal_token if unset
     abandoned_payment_minutes: int = 30
     sweep_seconds: int = 30  # 0 = no background sweep (still swept lazily on read)
 
     @property
     def market_token(self) -> str:
         return self.market_internal_token or self.internal_token
+
+    @property
+    def booking_token(self) -> str:
+        return self.booking_internal_token or self.internal_token
 
 
 @lru_cache
