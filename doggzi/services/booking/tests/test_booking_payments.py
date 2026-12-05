@@ -59,6 +59,32 @@ def test_admin_cannot_confirm_an_unpaid_booking(client):
     assert client.patch(f"{API}/admin/bookings/{created['id']}/status", json={"status": "cancelled"}, headers=a).status_code == 200
 
 
+def test_unpaid_booking_is_off_the_main_board_but_listed_as_pending(client):
+    h, pet = _me()
+    s = _slot(client, i=6)
+    created = client.post(f"{API}/bookings", json={"pet_id": pet, "slot_id": s["id"], "item_slugs": ["dental-cleaning"], "address": ADDR}, headers=h).json()["booking"]
+    board = client.get(f"{API}/internal/admin/bookings", headers={"X-Internal-Token": "test-internal"}).json()
+    assert not any(b["id"] == created["id"] for b in board)
+    pending = client.get(f"{API}/internal/admin/bookings/pending", headers={"X-Internal-Token": "test-internal"}).json()
+    row = next(b for b in pending if b["id"] == created["id"])
+    assert row["status"] == "payment_pending" and row["source"] == "services"
+    client.post(f"{API}/bookings/{created['id']}/pay/mock", headers=h)
+    pending2 = client.get(f"{API}/internal/admin/bookings/pending", headers={"X-Internal-Token": "test-internal"}).json()
+    assert not any(b["id"] == created["id"] for b in pending2)
+
+
+def test_captured_payment_reports_the_lead_as_paid(client, monkeypatch):
+    from app.api.v1 import public as public_module
+
+    calls = []
+    monkeypatch.setattr(public_module.auth_client, "mark_lead_paid", lambda phone, order_ref: calls.append((phone, order_ref)))
+    h, pet = _me()
+    s = _slot(client, i=5)
+    created = client.post(f"{API}/bookings", json={"pet_id": pet, "slot_id": s["id"], "item_slugs": ["dental-cleaning"], "address": ADDR}, headers=h).json()["booking"]
+    client.post(f"{API}/bookings/{created['id']}/pay/mock", headers=h)
+    assert calls == [("+919876543210", f"booking:{created['id']}")]
+
+
 def test_admin_refund_requires_a_paid_booking(client):
     h, pet = _me()
     s = _slot(client, i=4)

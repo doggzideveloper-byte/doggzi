@@ -63,6 +63,9 @@ class FakeUp:
                              "expires_at": "2026-12-08T00:00:00+00:00", "linked_order_id": None, "linked_booking_id": None, "created_by": "+91 90000 00003",
                              "created_at": "2026-12-01T00:00:00+00:00"}
         self.master_audit: list[dict] = []
+        self.lead = {"id": str(uuid.uuid4()), "name": "Priya Sharma", "phone": PHONE, "email": None, "source": "marketplace",
+                     "cart_value_paise": 22900, "pincode": "122011", "step": "contact", "status": "abandoned", "order_ref": None,
+                     "created_at": "2026-12-01T00:00:00+00:00", "updated_at": "2026-12-01T00:00:00+00:00"}
 
     def _answer(self, method, svc, path, body):
         if (svc, path) == ("booking", "/bookings") and method == "GET":
@@ -154,6 +157,16 @@ class FakeUp:
             return {**self.payment_link, **body}
         if (svc, path) == ("auth", "/master-audit"):
             return self.master_audit
+        if (svc, path) == ("auth", "/leads"):
+            return [self.lead]
+        if svc == "auth" and path.startswith("/leads/"):
+            return {**self.lead, **body}
+        if (svc, path) == ("market", "/orders/pending"):
+            return [{"id": str(uuid.uuid4()), "ref": "DZ-ORD-X1", "status": "pending_payment", "customer_phone": "+919876500099", "customer_name": "Ravi",
+                     "is_guest": True, "total_paise": 34900, "pincode": "122018", "source": "marketplace", "created_at": "2026-12-01T00:00:00+00:00", "updated_at": "2026-12-01T00:00:00+00:00"}]
+        if (svc, path) == ("booking", "/bookings/pending"):
+            return [{"id": str(uuid.uuid4()), "ref": "BK-X2", "status": "payment_pending", "customer_phone": "+919876500088", "customer_name": "Neha",
+                     "is_guest": True, "total_paise": 103400, "pincode": "122003", "source": "services", "created_at": "2026-12-01T00:00:00+00:00", "updated_at": "2026-12-01T00:00:00+00:00"}]
         raise AssertionError(f"unexpected upstream call {method} {svc} {path}")
 
     def call(self, method, svc, path, params=None, json=None):

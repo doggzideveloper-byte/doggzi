@@ -17,6 +17,7 @@ from ...core.config import get_settings
 from ...core.upstream import Upstream, get_upstream
 from ...db import get_db
 from ...models import AuditEntry
+from .leads import leads_data
 from .money import payments_data
 from .ops import COLS, SO_LABEL
 from .people import customer_rows, team_rows
@@ -72,7 +73,7 @@ def audit(module: str | None = None, q: str = Query(default="", max_length=80), 
     return out[:limit]
 
 
-Export = Literal["bookings", "orders", "customers", "services", "products", "vendors", "providers", "payments", "refunds", "route", "recon", "payouts", "team", "audit"]
+Export = Literal["bookings", "orders", "customers", "services", "products", "vendors", "providers", "payments", "refunds", "route", "recon", "payouts", "team", "audit", "leads"]
 
 
 def _rows(name: str, who: Staff, up: Upstream, db: Session) -> list[list]:
@@ -115,6 +116,10 @@ def _rows(name: str, who: Staff, up: Upstream, db: Session) -> list[list]:
         return [["Provider", "Jobs", "Owed (₹)"]] + [[x["name"], x["jobs_done"], rupees(x["owed_paise"])] for x in d["payouts"]]
     if name == "team":
         return [["Name", "Phone", "Roles"]] + [[m["name"] or "", m["phone"], " + ".join(m["roles"])] for m in team_rows(up)]
+    if name == "leads":
+        return [["Name", "Phone", "Email", "Source", "Cart value (₹)", "Pincode", "Status", "Order ref", "Created (IST)", "Updated (IST)"]] + [
+            [l["name"] or "", l["phone"], l["email"] or "", l["source"], rupees(l["cart_value_paise"]), l["pincode"] or "", l["status_label"], l["order_ref"] or "", ist(l["created_at"]), ist(l["updated_at"])]
+            for l in leads_data(who, up)]
     return [["When (IST)", "Who", "Role", "Module", "What", "Before", "After"]] + [
         [ist(a.created_at), a.actor_name, a.actor_role, a.module, a.action, a.before or "", a.after or ""]
         for a in db.scalars(select(AuditEntry).order_by(AuditEntry.created_at.desc()).limit(10_000))]

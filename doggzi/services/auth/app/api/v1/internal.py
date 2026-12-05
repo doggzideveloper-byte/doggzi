@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ...core import sessions
 from ...core.config import get_settings
 from ...db import get_db
-from ...models import CONSOLE_ROLES, MasterOtpAudit, Membership, User
+from ...models import CONSOLE_ROLES, Lead, MasterOtpAudit, Membership, User
 from .otp import _norm_phone
 
 router = APIRouter(prefix="/internal", tags=["internal"])
@@ -134,3 +134,55 @@ def get_user(user_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
 def master_audit(limit: int = 300, db: Session = Depends(get_db)) -> list[dict]:
     rows = db.scalars(select(MasterOtpAudit).order_by(MasterOtpAudit.created_at.desc()).limit(limit))
     return [{"id": str(a.id), "at": a.created_at.isoformat(), "phone_masked": a.phone_masked, "ip": a.ip, "app": a.app} for a in rows]
+
+
+# ---------- Leads (abandoned checkouts) ----------
+def _lead_out(l: Lead) -> dict:
+    return {"id": str(l.id), "name": l.name, "phone": l.phone, "email": l.email, "source": l.source,
+            "cart_value_paise": l.cart_value_paise, "pincode": l.pincode, "step": l.step, "status": l.status,
+            "order_ref": l.order_ref, "created_at": l.created_at.isoformat(), "updated_at": l.updated_at.isoformat()}
+
+
+@router.get("/leads", dependencies=[Depends(internal_only)], summary="Leads, newest first (services/admin masks phones for OPS)")
+def leads(db: Session = Depends(get_db)) -> list[dict]:
+    rows = db.scalars(select(Lead).order_by(Lead.updated_at.desc()).limit(2000))
+    return [_lead_out(l) for l in rows]
+
+
+class LeadPaidIn(BaseModel):
+    phone: str
+    order_ref: str
+    _p = field_validator("phone")(lambda cls, v: _norm_phone(v))
+
+
+@router.post("/leads/mark-paid", dependencies=[Depends(internal_only)], summary="market/booking report a captured payment for this phone")
+def mark_lead_paid(body: LeadPaidIn, db: Session = Depends(get_db)) -> dict:
+    lead = db.scalar(select(Lead).where(Lead.phone == body.phone))
+    if not lead:
+        return {"linked": False}
+    lead.status, lead.order_ref = "paid", body.order_ref
+    db.commit()
+    return {"linked": True}
+
+
+class LeadStatusIn(BaseModel):
+    status: str
+
+    @field_validator("status")
+    @classmethod
+    def _status(cls, v: str) -> str:
+        if v not in ("contacted", "not_interested", "abandoned"):
+            raise ValueError("Unknown status")
+        return v
+
+
+@router.patch("/leads/{lead_id}", dependencies=[Depends(internal_only)], summary="OPS/ADMIN marks a lead contacted / not interested")
+def patch_lead(lead_id: uuid.UUID, body: LeadStatusIn, db: Session = Depends(get_db)) -> dict:
+    lead = db.get(Lead, lead_id)
+    if not lead:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lead not found")
+    if lead.status == "paid":
+        raise HTTPException(status.HTTP_409_CONFLICT, "This lead already paid")
+    lead.status = body.status
+    db.commit()
+    return _lead_out(lead)

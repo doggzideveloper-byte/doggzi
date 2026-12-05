@@ -24,6 +24,7 @@ export default function PrivacyPage() {
           <ul>
             <li><strong>Pet passport:</strong> your pet's name, type and breed. Kept on your device until you sign in.</li>
             <li><strong>Account:</strong> your mobile number, used to send a one-time sign-in code.</li>
+            <li><strong>Checkout details:</strong> your name and mobile number as soon as you enter them at checkout, kept even if you don't complete the order or booking, so we can follow up with you about it.</li>
             <li><strong>Bookings and orders:</strong> address, pincode, the services or products you choose, and notes you add.</li>
             <li><strong>Payments:</strong> handled by Razorpay. We don't see or store your card or UPI details.</li>
             <li><strong>Usage:</strong> an anonymous count of people on each page (no cookie, nothing that identifies you) and, only if you allow it, analytics and marketing cookies.</li>

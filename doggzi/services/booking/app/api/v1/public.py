@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...core import cache, codes, coupons, dispatch, payments_client
+from ...core import auth_client, cache, codes, coupons, dispatch, payments_client
 from ...core.config import get_settings
 from ...core.pets import PetLookup, get_pet_lookup, require_own_pet
 from ...core.security import AuthUser, get_user
@@ -109,6 +109,7 @@ def finalize_paid(db: Session, b: Booking) -> None:
     b.status = "requested"
     if b.is_guest:
         b.phone_verified = True  # a captured payment is proof enough; no OTP was ever sent
+    auth_client.mark_lead_paid(b.customer_phone, f"booking:{b.id}")
     dispatch.offer_next(db, b)  # first offer goes out right away; OPS queue if nobody fits
 
 

@@ -82,6 +82,7 @@ services:
       SEED_DEMO: ${SEED_DEMO:-false}
       PAYMENTS_MODE: ${PAYMENTS_MODE:-mock}
       PAYMENTS_URL: http://payments:8000
+      AUTH_URL: http://auth:8000
     depends_on: { postgres: { condition: service_healthy } }
 
   market:

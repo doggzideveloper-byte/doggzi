@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { CouponField, Loading, Skeleton, UseMyLocationButton, type AppliedCoupon } from "@/design-system/components";
+import { ConsentNote, CouponField, Loading, Skeleton, UseMyLocationButton, type AppliedCoupon } from "@/design-system/components";
 import { AddressMap } from "@/design-system/components/AddressMap";
 import { css } from "@/design-system/motion";
 import { PRICE_NOTE } from "@/content/services";
@@ -184,7 +184,8 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
     }
     setBusy(true);
     try {
-      const r = await auth.guestToken(name.trim(), `+91${digits}`, email.trim() || undefined);
+      const r = await auth.guestToken(name.trim(), `+91${digits}`, email.trim() || undefined,
+        { source: "services", cartValuePaise: total, pincode: addr?.pincode, step: "contact" });
       guestStore.set({ token: r.access_token, guest: r.guest });
       setStep("review");
     } catch (e) {
@@ -415,6 +416,7 @@ export function BookingDrawer({ narrow, items, pet, isDemo, offline, onRemove, o
                   <input type="tel" inputMode="numeric" maxLength={11} value={phone} autoComplete="tel-national" placeholder="98765 43210" onChange={(e) => { setPhone(e.target.value.replace(/[^\d ]/g, "")); setContactErr(null); }} />
                 </span>
               </label>
+              <ConsentNote />
               <label className={s.fl}>Email (optional)<input className={s.in} type="email" value={email} autoComplete="email" onChange={(e) => { setEmail(e.target.value); setContactErr(null); }} /></label>
               {contactErr && <p role="alert" className={s.err}>{contactErr}</p>}
             </div>

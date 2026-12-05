@@ -5,7 +5,7 @@ import { errMsg } from "@/lib/api";
 import { inr, istDayLabel, istTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { Chip } from "../common/ui";
-import { adm, type CustomerRow, type Product, type ServiceItem, type SubOrder } from "./api";
+import { adm, type CustomerRow, type Lead, type Product, type ServiceItem, type SubOrder } from "./api";
 import { forms } from "./forms";
 import { Act, Acts, AddBtns, Cell, SubTabs, TableModule, pulse, useAdmin, type Row } from "./kit";
 import s from "./adm.module.css";
@@ -74,6 +74,50 @@ export function Orders() {
       filters={[["all", "All statuses"], ["placed", "New"], ["accepted", "Packing"], ["packed", "Ready"], ["out_for_delivery", "Out for delivery"], ["delivered", "Delivered"], ["rejected", "Rejected"], ["missed", "Missed"], ["cancelled", "Cancelled"], ["refunded", "Refunded"]]}
       adds={<AddBtns items={[["+ New order", () => forms.order(qc, put).then(openAdd, (e) => flash(errMsg(e)))]]} />} exportName="orders" searchPh="Search order, customer or store" minWidth="68rem"
       loading={q.isLoading} error={q.error} />
+  );
+}
+
+/* ---------- Leads / abandoned checkouts ---------- */
+const SOURCE_LABEL: Record<Lead["source"], string> = { marketplace: "Marketplace", services: "Services", fresh_food: "Fresh Food" };
+const LEAD_KIND: Record<Lead["status"], string> = { abandoned: "new", paid: "done", contacted: "acc", not_interested: "muted", pending_payment: "alert", expired: "muted" };
+const waLink = (l: Lead) => `https://wa.me/91${l.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Hi${l.name ? ` ${l.name}` : ""}, this is Doggzi -- noticed you didn't finish your ${SOURCE_LABEL[l.source].toLowerCase()} order. Need any help?`)}`;
+
+export function Leads() {
+  const { isAdmin, flash } = useAdmin();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["ad", "leads"], queryFn: adm.leads, refetchInterval: 30_000 });
+  const mark = async (l: Lead, status: "contacted" | "not_interested") => {
+    try {
+      const r = await adm.patchLead(l.id, { status });
+      qc.setQueryData<Lead[]>(["ad", "leads"], (xs) => (xs || []).map((x) => (x.id === l.id ? r : x)));
+      flash(`${l.name || l.phone} marked ${status === "contacted" ? "contacted" : "not interested"}.`);
+    } catch (e) { flash(errMsg(e)); }
+  };
+  const rows: Row[] = (q.data || []).map((l) => {
+    const acts = [];
+    if (isAdmin && !l.phone.includes("x") && l.status !== "not_interested") acts.push(<Act key="w" onClick={() => window.open(waLink(l), "_blank", "noopener,noreferrer")}>WhatsApp</Act>);
+    if (l.kind === "lead" && l.status === "abandoned") {
+      acts.push(<Act key="c" onClick={() => mark(l, "contacted")}>Mark contacted</Act>);
+      acts.push(<Act key="n" onClick={() => mark(l, "not_interested")}>Not interested</Act>);
+    }
+    return {
+      id: l.id, fk: l.status, search: `${l.name || ""} ${l.phone} ${SOURCE_LABEL[l.source]} ${l.order_ref || ""}`,
+      cells: [
+        <Cell main={l.name || "—"} sub={l.phone} />,
+        SOURCE_LABEL[l.source],
+        l.cart_value_paise != null ? inr(l.cart_value_paise) : "—",
+        l.pincode || "—",
+        <span className="wm-chip" data-kind={LEAD_KIND[l.status]}>{l.status_label}</span>,
+        `${istDayLabel(l.updated_at)} ${istTime(l.updated_at)}`,
+        <Acts>{acts}</Acts>,
+      ],
+    };
+  });
+  return (
+    <TableModule title="Leads" note="Name + phone saved the moment a checkout starts, even if it's never finished. Pending payments that aren't on the Bookings/Orders boards yet show up here too."
+      cols={["Contact", "Source", "Value", "Pincode", "Status", "Updated", "Actions"]} numCols={[2]} rows={rows}
+      filters={[["all", "All statuses"], ["abandoned", "Abandoned"], ["paid", "Paid"], ["contacted", "Contacted"], ["not_interested", "Not interested"], ["pending_payment", "Payment pending"], ["expired", "Expired"]]}
+      exportName="leads" searchPh="Search name, phone or source" minWidth="56rem" loading={q.isLoading} error={q.error} />
   );
 }
 

@@ -108,3 +108,32 @@ def test_link_guest_orders_repoints_user_id_on_real_login(ctx):
 def test_link_guest_internal_endpoint_requires_token(ctx):
     c, _ = ctx
     assert c.post(f"{API}/internal/auth/link-guest", json={"phone": "+919876500000", "user_id": str(uuid.uuid4())}).status_code == 403
+
+
+def test_unpaid_order_is_invisible_on_the_main_board_but_listed_as_pending(ctx):
+    c, _ = ctx
+    h = {**auth(guest_token(phone="+919876544444")), "X-Cart-Id": str(uuid.uuid4())}
+    a = _items(c)[0]
+    o = c.post(f"{API}/orders", json={"address": ADDR, "lines": [{"listing_id": a["id"], "qty": 1}], "customer_name": "Priya"}, headers=h).json()["order"]
+    rows = c.get(f"{API}/internal/admin/sub-orders", headers={"X-Internal-Token": "test-internal"}).json()
+    assert not any(r["order_id"] == o["id"] for r in rows)  # no sub-order exists yet: nothing to show
+    pending = c.get(f"{API}/internal/admin/orders/pending", headers={"X-Internal-Token": "test-internal"}).json()
+    row = next(r for r in pending if r["id"] == o["id"])
+    assert row["customer_phone"] == "+919876544444" and row["status"] == "pending_payment" and row["source"] == "marketplace"
+    # once paid, it drops off the pending list
+    c.post(f"{API}/orders/{o['id']}/pay/mock", headers=h)
+    pending2 = c.get(f"{API}/internal/admin/orders/pending", headers={"X-Internal-Token": "test-internal"}).json()
+    assert not any(r["id"] == o["id"] for r in pending2)
+
+
+def test_captured_payment_reports_the_lead_as_paid(ctx, monkeypatch):
+    from app.api.v1 import orders as orders_module
+
+    calls = []
+    monkeypatch.setattr(orders_module.auth_client, "mark_lead_paid", lambda phone, order_ref: calls.append((phone, order_ref)))
+    c, _ = ctx
+    h = {**auth(guest_token(phone="+919876533333")), "X-Cart-Id": str(uuid.uuid4())}
+    a = _items(c)[0]
+    o = c.post(f"{API}/orders", json={"address": ADDR, "lines": [{"listing_id": a["id"], "qty": 1}], "customer_name": "Priya"}, headers=h).json()["order"]
+    c.post(f"{API}/orders/{o['id']}/pay/mock", headers=h)
+    assert calls == [("+919876533333", f"market:{o['id']}")]

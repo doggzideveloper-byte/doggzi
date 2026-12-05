@@ -82,6 +82,16 @@ def sub_orders(limit: int = Query(default=300, le=1000), user_id: uuid.UUID | No
     return [_so(so) for so in db.scalars(q.order_by(SubOrder.created_at.desc()).limit(limit)).all()]
 
 
+@router.get("/orders/pending", summary="Orders never paid (no sub-order exists yet to show on the main board) -- surfaced in admin's Leads page")
+def pending_orders(db: Session = Depends(get_db)) -> list[dict]:
+    rows = db.scalars(select(Order).where(Order.status.in_(("pending_payment", "expired"))).order_by(Order.created_at.desc()).limit(500))
+    return [{
+        "id": str(o.id), "ref": order_ref(o), "status": o.status, "customer_phone": o.customer_phone, "customer_name": o.customer_name,
+        "is_guest": o.is_guest, "total_paise": o.total_paise, "pincode": (o.address_json or {}).get("pincode"),
+        "source": "fresh_food" if o.is_secret_santa else "marketplace", "created_at": aware(o.created_at).isoformat(), "updated_at": aware(o.updated_at).isoformat(),
+    } for o in rows]
+
+
 @router.post("/sub-orders/{sid}/cancel", summary="Cancel a sub-order: stock goes back, store and customer are told")
 def cancel(sid: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     so = _get_so(db, sid)

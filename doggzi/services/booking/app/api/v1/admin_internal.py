@@ -113,6 +113,18 @@ def bookings(user_id: uuid.UUID | None = None, db: Session = Depends(get_db)) ->
     return [_card(db, b, providers) for b in rows]
 
 
+@router.get("/bookings/pending", summary="Holds never paid -- excluded from the main board, surfaced in admin's Leads page instead")
+def pending_bookings(db: Session = Depends(get_db)) -> list[dict]:
+    dispatch.sweep(db)
+    rows = db.scalars(select(Booking).where(Booking.status.in_(("payment_pending", "expired"))).order_by(Booking.created_at.desc()).limit(500))
+    return [{
+        "id": str(b.id), "ref": ref(b), "status": b.status, "customer_phone": b.customer_phone,
+        "customer_name": b.customer_name, "is_guest": b.is_guest, "total_paise": b.total_paise,
+        "pincode": (b.address_json or {}).get("pincode"), "source": "services",
+        "created_at": aware(b.created_at).isoformat(), "updated_at": aware(b.updated_at).isoformat(),
+    } for b in rows]
+
+
 def _release(db: Session, b: Booking, why: str) -> None:
     """Take the booking away from whoever holds it (open offer or accepted job)."""
     for o in db.scalars(select(Offer).where(Offer.booking_id == b.id, Offer.status.in_(("offered", "accepted")))):

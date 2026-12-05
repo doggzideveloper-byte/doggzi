@@ -81,6 +81,13 @@ export interface Content {
 export interface Member { user_id: string; name: string | null; phone: string; roles: string[]; since: string }
 export interface AuditRow { id: string; at: string; who: string; role: string; module: string; what: string; target: string | null; before: string | null; after: string | null }
 export interface Listing { id: string; sku: string; name: string; price_paise: number; stock_qty: number }
+export type LeadKind = "lead" | "pending_order" | "pending_booking";
+export type LeadStatus = "abandoned" | "paid" | "contacted" | "not_interested" | "pending_payment" | "expired";
+export interface Lead {
+  id: string; kind: LeadKind; name: string | null; phone: string; email: string | null; source: "marketplace" | "services" | "fresh_food";
+  cart_value_paise: number | null; pincode: string | null; step: string | null; status: LeadStatus; status_label: string;
+  order_ref: string | null; created_at: string; updated_at: string;
+}
 
 const A = (path: string, opts?: Parameters<typeof api>[2]) => api<never>("admin", path, opts);
 const get = <T,>(p: string) => api<T>("admin", p);
@@ -149,5 +156,7 @@ export const adm = {
   invite: (b: Record<string, unknown>) => post("/team", b),
   removeMember: (id: string) => A(`/team/${id}`, { method: "DELETE" }),
   audit: () => get<AuditRow[]>("/audit"),
+  leads: () => get<Lead[]>("/leads"),
+  patchLead: (id: string, b: { status: "contacted" | "not_interested" | "abandoned" }) => patch<Lead>(`/leads/${id}`, b),
   exportCsv: (name: string) => download("admin", `/export/${name}.csv`, `doggzi-${name}.csv`),
 };

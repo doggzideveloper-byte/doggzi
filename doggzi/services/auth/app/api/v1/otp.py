@@ -14,7 +14,7 @@ from ...core.linking import link_guest_orders
 from ...core.security import AuthUser, get_user, hash_code, issue_guest_token, issue_token
 from ...core.time import utcnow
 from ...db import get_db
-from ...models import MasterOtpAudit, OtpCode, User
+from ...models import Lead, MasterOtpAudit, OtpCode, User
 from ...notify import OtpSender, get_sender
 
 router = APIRouter(tags=["otp"])
@@ -69,11 +69,16 @@ def _norm_name(v: str) -> str:
 
 
 class GuestIn(BaseModel):
-    """No OTP: a lightweight, editable identity for guest checkout."""
+    """No OTP: a lightweight, editable identity for guest checkout. The lead_* fields are optional
+    context from wherever the contact form was filled in -- missing them just means a thinner lead."""
 
     name: str
     phone: str
     email: str | None = None
+    lead_source: str | None = None  # marketplace|services|fresh_food
+    lead_cart_value_paise: int | None = None
+    lead_pincode: str | None = None
+    lead_step: str | None = None
     _n = field_validator("name")(lambda cls, v: _norm_name(v))
     _p = field_validator("phone")(lambda cls, v: _norm_phone(v))
 
@@ -83,6 +88,13 @@ class GuestIn(BaseModel):
         v = (v or "").strip() or None
         if v and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
             raise ValueError("Enter a valid email")
+        return v
+
+    @field_validator("lead_source")
+    @classmethod
+    def _source(cls, v: str | None) -> str | None:
+        if v is not None and v not in ("marketplace", "services", "fresh_food"):
+            raise ValueError("Unknown lead source")
         return v
 
 
@@ -192,8 +204,29 @@ def verify_otp(body: OtpVerifyIn, request: Request, db: Session = Depends(get_db
     return TokenOut(access_token=issue_token(user.id, user.phone, user.role), user=UserOut(id=str(user.id), phone=user.phone, role=user.role))
 
 
+def _save_lead(db: Session, body: "GuestIn") -> None:
+    """Upsert by phone: a repeat visit always refreshes the identity/context fields. Status only
+    moves forward -- a renewed abandoned attempt never downgrades an already-paid lead."""
+    if not body.lead_source:
+        return
+    lead = db.scalar(select(Lead).where(Lead.phone == body.phone))
+    if not lead:
+        lead = Lead(phone=body.phone, name=body.name, source=body.lead_source, status="abandoned")
+        db.add(lead)
+    else:
+        lead.name = body.name
+        if lead.status != "paid":
+            lead.status = "abandoned"
+    lead.email = body.email or lead.email
+    lead.source = body.lead_source
+    lead.cart_value_paise = body.lead_cart_value_paise
+    lead.pincode = body.lead_pincode
+    lead.step = body.lead_step
+    db.commit()
+
+
 @router.post("/guest", response_model=GuestOut, summary="No OTP: a guest identity for checkout")
-def guest_token(body: GuestIn, request: Request) -> GuestOut:
+def guest_token(body: GuestIn, request: Request, db: Session = Depends(get_db)) -> GuestOut:
     """Re-callable any time before paying ("Change number"): each call mints a fresh guest id, so an
     edited phone just becomes a new, unrelated guest identity -- nothing to update in place."""
     s = get_settings()
@@ -201,6 +234,7 @@ def guest_token(body: GuestIn, request: Request) -> GuestOut:
     if not ratelimit.hit(f"guest:ip:{ip}", s.guest_requests_per_ip, s.guest_rate_window_seconds):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Try again in a few minutes.")
     guest_id = uuid.uuid4()
+    _save_lead(db, body)
     return GuestOut(access_token=issue_guest_token(guest_id, body.phone, body.name),
                     guest={"id": str(guest_id), "name": body.name, "phone": body.phone, "email": body.email})
 

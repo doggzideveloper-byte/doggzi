@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from ...core import coupons, notify, payments_client
+from ...core import auth_client, coupons, notify, payments_client
 from ...core.config import get_settings
 from ...core.security import AuthUser, get_user
 from ...core.time import utcnow
@@ -147,6 +147,7 @@ def pay_verify(order_id: uuid.UUID, body: VerifyPaymentIn, user: AuthUser = Depe
 def finalize_paid(db: Session, o: Order) -> None:
     """Payment captured → stock is taken, reservations released, one sub-order per store (status placed)."""
     s = get_settings()
+    auth_client.mark_lead_paid(o.customer_phone, f"market:{o.id}")
     listings = {x.id: x for x in db.scalars(select(Listing).where(Listing.id.in_([uuid.UUID(line["listing_id"]) for line in o.lines_json])).with_for_update(of=Listing))}
     groups: dict = defaultdict(list)
     for line in o.lines_json:

@@ -51,3 +51,21 @@ class MasterOtpAudit(TimestampMixin, Base):
     phone_masked: Mapped[str] = mapped_column(String(16), nullable=False)
     ip: Mapped[str] = mapped_column(String(45), nullable=False)  # IPv6-safe width
     app: Mapped[str] = mapped_column(String(16), nullable=False)  # website|console
+
+
+class Lead(TimestampMixin, Base):
+    """A name+phone entered at the contact step of any checkout, captured the moment /guest is
+    called -- whether or not the customer ever pays. One row per phone (upserted on every call);
+    `status` moves to "paid" when the matching service reports a captured payment, and OPS can mark
+    "contacted" / "not_interested" from the console."""
+
+    __tablename__ = "leads"
+    phone: Mapped[str] = mapped_column(String(16), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(120))
+    source: Mapped[str] = mapped_column(String(16), nullable=False)  # marketplace|services|fresh_food
+    cart_value_paise: Mapped[int | None] = mapped_column(Integer)
+    pincode: Mapped[str | None] = mapped_column(String(6))
+    step: Mapped[str | None] = mapped_column(String(24))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="abandoned")  # abandoned|paid|contacted|not_interested
+    order_ref: Mapped[str | None] = mapped_column(String(64))  # e.g. "market:<order_id>" or "booking:<booking_id>"

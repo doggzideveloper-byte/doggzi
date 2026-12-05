@@ -17,6 +17,7 @@ export * from "./useSectionReveals";
 export * from "./Skeleton";
 export * from "./UseMyLocationButton";
 export * from "./CouponField";
+export * from "./ConsentNote";
 // AddressMap is NOT re-exported here: it pulls in leaflet + its CSS (a side-effect import), and this
 // barrel is imported eagerly from App.tsx. Import it directly from "./AddressMap" in lazy-loaded
 // callers (CheckoutDrawer, BookingDrawer) so leaflet only ships in their own chunks.

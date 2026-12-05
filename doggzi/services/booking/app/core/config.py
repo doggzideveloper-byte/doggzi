@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     payments_url: str = "http://payments:8000"
     payment_pending_minutes: int = 15
     payment_pending_minutes_live: int = 30  # real checkout needs longer: the customer is on the Razorpay sheet
+    auth_url: str = "http://auth:8000"
 
     @property
     def pincodes(self) -> set[str]:
