@@ -59,6 +59,9 @@ services:
       SEED_DEMO: ${SEED_DEMO:-false}
       MARKET_URL: http://market:8000
       BOOKING_URL: http://booking:8000
+      DEMO_PHONES: ${DEMO_PHONES:-}
+      MASTER_OTP_ENABLED: ${MASTER_OTP_ENABLED:-false}
+      MASTER_OTP_HASH: ${MASTER_OTP_HASH:-}
     depends_on: { postgres: { condition: service_healthy }, notification: { condition: service_started } }
 
   booking:

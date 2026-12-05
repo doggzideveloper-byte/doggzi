@@ -62,6 +62,7 @@ class FakeUp:
                              "bill_note": "Grooming top-up", "customer_name": "Priya", "customer_phone": "9876543210", "customer_email": None, "status": "created",
                              "expires_at": "2026-12-08T00:00:00+00:00", "linked_order_id": None, "linked_booking_id": None, "created_by": "+91 90000 00003",
                              "created_at": "2026-12-01T00:00:00+00:00"}
+        self.master_audit: list[dict] = []
 
     def _answer(self, method, svc, path, body):
         if (svc, path) == ("booking", "/bookings") and method == "GET":
@@ -149,6 +150,8 @@ class FakeUp:
             return {**self.payment_link, "status": "cancelled"}
         if svc == "payments" and path.endswith("/link"):
             return {**self.payment_link, **body}
+        if (svc, path) == ("auth", "/master-audit"):
+            return self.master_audit
         raise AssertionError(f"unexpected upstream call {method} {svc} {path}")
 
     def call(self, method, svc, path, params=None, json=None):

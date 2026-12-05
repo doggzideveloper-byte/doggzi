@@ -49,11 +49,11 @@ def console_request(body: OtpRequestIn, request: Request, db: Session = Depends(
 
 
 @router.post("/otp/verify", response_model=ConsoleTokenOut, summary="Check the code; return a 12-hour console token with roles")
-def console_verify(body: OtpVerifyIn, db: Session = Depends(get_db)) -> ConsoleTokenOut:
+def console_verify(body: OtpVerifyIn, request: Request, db: Session = Depends(get_db)) -> ConsoleTokenOut:
     m = _member(db, body.phone)
     if not m:
         raise HTTPException(status.HTTP_403_FORBIDDEN, NOT_TEAM)
-    consume_code(body.phone, body.code, db)
+    consume_code(body.phone, body.code, db, request, "console")
     db.commit()
     user, roles = m
     sessions.publish(user.id, user.token_version)

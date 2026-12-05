@@ -35,5 +35,18 @@ def hit(key: str, limit: int, window: int) -> bool:
     return n + 1 <= limit
 
 
+def peek(key: str, limit: int) -> bool:
+    """True when this key is already at or over the limit, without counting a new hit."""
+    r = _client()
+    if r is not None:
+        n = r.get(key)
+        return int(n or 0) >= limit
+    now = time.time()
+    exp, n = _mem.get(key, (now, 0))
+    if exp < now:
+        return False
+    return n >= limit
+
+
 def reset() -> None:
     _mem.clear()

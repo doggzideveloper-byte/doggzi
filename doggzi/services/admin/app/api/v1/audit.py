@@ -41,9 +41,12 @@ def me(who: Staff = Depends(staff)) -> dict:
     return {"user_id": str(who.user.id), "name": who.user.name, "role": who.role, "roles": list(who.user.roles), "is_admin": who.is_admin}
 
 
-@router.get("/audit", summary="Every admin write, newest first")
+MASTER_CODE_MODULE = "Master code"
+
+
+@router.get("/audit", summary="Every admin write, newest first (master-code logins merged in from auth)")
 def audit(module: str | None = None, q: str = Query(default="", max_length=80), limit: int = Query(default=300, le=2000), _: Staff = Depends(admin_only),
-          db: Session = Depends(get_db)) -> list[dict]:
+          db: Session = Depends(get_db), up: Upstream = Depends(get_upstream)) -> list[dict]:
     stmt = select(AuditEntry)
     if module:
         stmt = stmt.where(AuditEntry.module == module)
@@ -51,8 +54,22 @@ def audit(module: str | None = None, q: str = Query(default="", max_length=80), 
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(AuditEntry.actor_name.ilike(like), AuditEntry.action.ilike(like), AuditEntry.target.ilike(like)))
     rows = db.scalars(stmt.order_by(AuditEntry.created_at.desc()).limit(limit)).all()
-    return [{"id": str(a.id), "at": a.created_at.isoformat(), "who": a.actor_name, "role": a.actor_role, "module": a.module, "what": a.action, "target": a.target,
-             "before": a.before, "after": a.after} for a in rows]
+    out = [{"id": str(a.id), "at": a.created_at.isoformat(), "who": a.actor_name, "role": a.actor_role, "module": a.module, "what": a.action, "target": a.target,
+            "before": a.before, "after": a.after} for a in rows]
+
+    if module in (None, MASTER_CODE_MODULE):
+        needle = q.strip().lower()
+        try:
+            for e in up.get("auth", "/master-audit", limit=limit):
+                what = f"Master-code login ({e['app']}) from IP {e['ip']}"
+                if needle and needle not in what.lower() and needle not in e["phone_masked"].lower():
+                    continue
+                out.append({"id": e["id"], "at": e["at"], "who": e["phone_masked"], "role": "", "module": MASTER_CODE_MODULE, "what": what,
+                            "target": e["phone_masked"], "before": None, "after": None})
+        except HTTPException:
+            pass  # best-effort merge; the local admin audit log still shows without it
+    out.sort(key=lambda r: r["at"], reverse=True)
+    return out[:limit]
 
 
 Export = Literal["bookings", "orders", "customers", "services", "products", "vendors", "providers", "payments", "refunds", "route", "recon", "payouts", "team", "audit"]

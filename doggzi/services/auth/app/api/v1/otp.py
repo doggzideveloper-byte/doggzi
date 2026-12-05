@@ -8,13 +8,13 @@ from pydantic import BaseModel, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...core import ratelimit
+from ...core import master_otp, ratelimit
 from ...core.config import get_settings
 from ...core.linking import link_guest_orders
 from ...core.security import AuthUser, get_user, hash_code, issue_guest_token, issue_token
 from ...core.time import utcnow
 from ...db import get_db
-from ...models import OtpCode, User
+from ...models import MasterOtpAudit, OtpCode, User
 from ...notify import OtpSender, get_sender
 
 router = APIRouter(tags=["otp"])
@@ -98,14 +98,22 @@ class TokenOut(BaseModel):
     user: UserOut
 
 
+def _client_ip(request: Request) -> str:
+    return request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
+
+
 def send_code(phone: str, request: Request, db: Session, sender: OtpSender) -> OtpRequestOut:
-    """Rate-limit, store a hashed 6-digit code and text it. Shared by the website and console logins."""
+    """Rate-limit, store a hashed 6-digit code and text it. Shared by the website and console logins.
+    Demo phones (DEMO_PHONES), while MASTER_OTP_ENABLED, skip this entirely: no SMS, no Twilio call --
+    the master code is their only way in."""
     s = get_settings()
-    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
+    ip = _client_ip(request)
     if not ratelimit.hit(f"otp:phone:{phone}", s.otp_requests_per_phone, s.otp_rate_window_seconds) or not ratelimit.hit(
         f"otp:ip:{ip}", s.otp_requests_per_ip, s.otp_rate_window_seconds
     ):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many codes requested. Try again in a few minutes.")
+    if master_otp.master_otp_active() and master_otp.is_demo_phone(phone):
+        return OtpRequestOut(sent=True, expires_in=s.otp_ttl_seconds, dev_code=None)
     code = f"{secrets.randbelow(1_000_000):06d}"
     # Older unused codes for this number stop working.
     for old in db.scalars(select(OtpCode).where(OtpCode.phone == phone, OtpCode.consumed_at.is_(None))):
@@ -116,23 +124,52 @@ def send_code(phone: str, request: Request, db: Session, sender: OtpSender) -> O
     return OtpRequestOut(sent=True, expires_in=s.otp_ttl_seconds, dev_code=code if s.otp_dev_echo else None)
 
 
-def consume_code(phone: str, code: str, db: Session) -> None:
-    """Check the latest code for this number (max attempts, expiry) and mark it used. Raises 400 on failure."""
+def consume_code(phone: str, code: str, db: Session, request: Request, app: str) -> None:
+    """Check the latest code for this number (max attempts, expiry) and mark it used, or accept the
+    master code if MASTER_OTP_ENABLED (rate-limited and audited separately -- see master_otp.py).
+    Raises 400 on a wrong/expired code, 423 once the master code has been guessed wrong too many
+    times from this number or this IP."""
     s = get_settings()
-    otp = db.scalar(select(OtpCode).where(OtpCode.phone == phone, OtpCode.consumed_at.is_(None)).order_by(OtpCode.created_at.desc()))
+    code = (code or "").strip()
+    ip = _client_ip(request)
     now = utcnow()
+
+    otp = db.scalar(select(OtpCode).where(OtpCode.phone == phone, OtpCode.consumed_at.is_(None)).order_by(OtpCode.created_at.desc()))
+    expires = otp.expires_at if otp and otp.expires_at.tzinfo else (otp.expires_at.replace(tzinfo=now.tzinfo) if otp else None)
+    otp_live = bool(otp and expires >= now and otp.attempts < s.otp_max_attempts)
+    real_match = otp_live and otp.code_hash == hash_code(phone, code)
+
+    master_active = master_otp.master_otp_active()
+    master_key_phone, master_key_ip = f"master:wrong:phone:{phone}", f"master:wrong:ip:{ip}"
+    master_locked = master_active and (ratelimit.peek(master_key_phone, s.master_otp_max_wrong) or ratelimit.peek(master_key_ip, s.master_otp_max_wrong))
+
+    if real_match:
+        otp.consumed_at = now
+        db.commit()
+        return
+
+    if master_active and not master_locked and master_otp.verify_master_code(code):
+        if otp:
+            otp.consumed_at = now
+        db.add(MasterOtpAudit(phone_masked=master_otp.mask_phone(phone), ip=ip, app=app))
+        db.commit()
+        return
+
+    if master_active:
+        if master_locked:
+            raise HTTPException(status.HTTP_423_LOCKED, "Too many wrong codes. Try again in 15 minutes.")
+        if not ratelimit.hit(master_key_phone, s.master_otp_max_wrong, s.master_otp_lock_seconds) or not ratelimit.hit(master_key_ip, s.master_otp_max_wrong, s.master_otp_lock_seconds):
+            db.commit()
+            raise HTTPException(status.HTTP_423_LOCKED, "Too many wrong codes. Try again in 15 minutes.")
+
     if not otp:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "That code has expired. Ask for a new one.")
-    # SQLite drops tzinfo; Postgres keeps it.
-    expires = otp.expires_at if otp.expires_at.tzinfo else otp.expires_at.replace(tzinfo=now.tzinfo)
     if expires < now or otp.attempts >= s.otp_max_attempts:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "That code has expired. Ask for a new one.")
-    if otp.code_hash != hash_code(phone, code):
-        otp.attempts += 1
-        db.commit()
-        left = s.otp_max_attempts - otp.attempts
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"That code doesn't match. {left} {'try' if left == 1 else 'tries'} left." if left > 0 else "Too many wrong tries. Ask for a new code.")
-    otp.consumed_at = now
+    otp.attempts += 1
+    db.commit()
+    left = s.otp_max_attempts - otp.attempts
+    raise HTTPException(status.HTTP_400_BAD_REQUEST, f"That code doesn't match. {left} {'try' if left == 1 else 'tries'} left." if left > 0 else "Too many wrong tries. Ask for a new code.")
 
 
 @router.post("/otp/request", response_model=OtpRequestOut, summary="Text a 6-digit code (rate-limited)")
@@ -141,9 +178,9 @@ def request_otp(body: OtpRequestIn, request: Request, db: Session = Depends(get_
 
 
 @router.post("/otp/verify", response_model=TokenOut, summary="Check the code and return a JWT")
-def verify_otp(body: OtpVerifyIn, db: Session = Depends(get_db)) -> TokenOut:
+def verify_otp(body: OtpVerifyIn, request: Request, db: Session = Depends(get_db)) -> TokenOut:
     s = get_settings()
-    consume_code(body.phone, body.code, db)
+    consume_code(body.phone, body.code, db, request, "website")
     user = db.scalar(select(User).where(User.phone == body.phone))
     if not user:
         admins = {_norm_phone(p) for p in s.admin_phones.split(",") if p.strip()}
@@ -160,7 +197,7 @@ def guest_token(body: GuestIn, request: Request) -> GuestOut:
     """Re-callable any time before paying ("Change number"): each call mints a fresh guest id, so an
     edited phone just becomes a new, unrelated guest identity -- nothing to update in place."""
     s = get_settings()
-    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
+    ip = _client_ip(request)
     if not ratelimit.hit(f"guest:ip:{ip}", s.guest_requests_per_ip, s.guest_rate_window_seconds):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Try again in a few minutes.")
     guest_id = uuid.uuid4()

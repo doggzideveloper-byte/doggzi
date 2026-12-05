@@ -42,3 +42,12 @@ class OtpCode(TimestampMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MasterOtpAudit(TimestampMixin, Base):
+    """One row per master-code login. Never stores the code itself -- just who/where/when."""
+
+    __tablename__ = "master_otp_audit"
+    phone_masked: Mapped[str] = mapped_column(String(16), nullable=False)
+    ip: Mapped[str] = mapped_column(String(45), nullable=False)  # IPv6-safe width
+    app: Mapped[str] = mapped_column(String(16), nullable=False)  # website|console

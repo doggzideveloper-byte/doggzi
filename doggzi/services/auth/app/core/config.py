@@ -37,6 +37,14 @@ class Settings(BaseSettings):
     session_redis_url: str = ""
     # Local/demo only: create the five demo console logins on start.
     seed_demo: bool = False
+    # Master code (temporary convenience, see CLAUDE.md): comma-separated phones that skip real SMS
+    # entirely while this is on (the master code is their only way in); MASTER_OTP_HASH is a bcrypt
+    # hash of the code, never the code itself. MASTER_OTP_ENABLED=false turns the whole thing off.
+    demo_phones: str = ""
+    master_otp_enabled: bool = False
+    master_otp_hash: str = ""
+    master_otp_max_wrong: int = 5
+    master_otp_lock_seconds: int = 900
 
 
 @lru_cache

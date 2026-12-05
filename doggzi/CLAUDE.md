@@ -45,6 +45,7 @@ The frontend never calls a service directly. It goes through the gateway at `/ap
 - New admin endpoints require the ADMIN role.
 - Show all dates and times in IST. Show money in INR with Indian grouping (₹1,23,456), using `Intl.NumberFormat('en-IN', {style:'currency',currency:'INR'})`.
 - Never run `git reset --hard` or `git clean`, never delete untracked files, never stash or overwrite existing work, and never stage or commit without Abhiyash's explicit approval.
+- Master code is a temporary convenience; disable `MASTER_OTP_ENABLED` on production before public marketing.
 
 ## UI rules
 - Every colour, font, radius, shadow and duration comes from `design-system/tokens.css` and `motion.ts`. Hard-coded hex values or ms timings in feature code are bugs.

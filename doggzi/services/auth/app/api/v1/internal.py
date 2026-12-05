@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ...core import sessions
 from ...core.config import get_settings
 from ...db import get_db
-from ...models import CONSOLE_ROLES, Membership, User
+from ...models import CONSOLE_ROLES, MasterOtpAudit, Membership, User
 from .otp import _norm_phone
 
 router = APIRouter(prefix="/internal", tags=["internal"])
@@ -128,3 +128,9 @@ def get_user(user_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     if not u:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
     return {"user_id": str(u.id), "name": u.name, "phone": u.phone, "since": u.created_at.isoformat()}
+
+
+@router.get("/master-audit", dependencies=[Depends(internal_only)], summary="Master-code logins, newest first (services/admin merges these into its audit log)")
+def master_audit(limit: int = 300, db: Session = Depends(get_db)) -> list[dict]:
+    rows = db.scalars(select(MasterOtpAudit).order_by(MasterOtpAudit.created_at.desc()).limit(limit))
+    return [{"id": str(a.id), "at": a.created_at.isoformat(), "phone_masked": a.phone_masked, "ip": a.ip, "app": a.app} for a in rows]
